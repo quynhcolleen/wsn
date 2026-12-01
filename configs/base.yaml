@@ -1,4 +1,4 @@
-# Development seeds. The final experiments pair protocols across 30 seeds.
+# Các seed dùng khi phát triển. Thí nghiệm cuối so sánh các giao thức trên cùng 30 seed.
 seed_list: [0, 1, 2]
 n_nodes: 100
 area: [100, 100]

@@ -1,4 +1,4 @@
-"""Load a WSN scenario from YAML."""
+"""Đọc cấu hình kịch bản mạng cảm biến không dây từ tệp YAML."""
 
 from math import isfinite
 from pathlib import Path
@@ -28,7 +28,7 @@ def _is_number(value):
 
 
 def load_config(path: str | Path) -> dict:
-    """Read a scenario and report invalid fields with their YAML key paths."""
+    """Đọc cấu hình và báo các trường không hợp lệ theo đường dẫn khóa YAML."""
     path = Path(path)
     with path.open(encoding="utf-8") as stream:
         config = yaml.safe_load(stream)

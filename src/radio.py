@@ -1,4 +1,7 @@
-"""First-order radio energy costs in joules for packet bits and distances in meters."""
+"""Tính năng lượng vô tuyến theo mô hình bậc nhất.
+
+Năng lượng tính bằng joule, kích thước gói tính bằng bit và khoảng cách tính bằng mét.
+"""
 
 from math import sqrt
 from pathlib import Path
@@ -12,12 +15,12 @@ EPS_MP = 1.3e-15   # J/(bit m⁴)
 
 
 def d0(*, eps_fs: float = EPS_FS, eps_mp: float = EPS_MP) -> float:
-    """Return the distance in meters at which both propagation models agree."""
+    """Trả về khoảng cách (mét) mà tại đó hai mô hình lan truyền cho cùng kết quả."""
     return sqrt(eps_fs / eps_mp)
 
 
 def e_rx(k: int, *, e_elec: float = E_ELEC) -> float:
-    """Energy in joules to receive k bits."""
+    """Tính năng lượng (joule) cần để nhận k bit."""
     return k * e_elec
 
 
@@ -29,7 +32,7 @@ def e_tx(
     eps_fs: float = EPS_FS,
     eps_mp: float = EPS_MP,
 ) -> float:
-    """Energy in joules to transmit k bits over d meters."""
+    """Tính năng lượng (joule) cần để phát k bit qua khoảng cách d mét."""
     if d < d0(eps_fs=eps_fs, eps_mp=eps_mp):
         amplifier = eps_fs * d**2
     else:
