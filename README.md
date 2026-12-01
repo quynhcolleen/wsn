@@ -67,4 +67,4 @@ Gõ `exit` để quay lại shell ban đầu.
 
 - [Đặc tả mô phỏng và kế hoạch thực hiện](plan.md)
 - [Hướng dẫn thiết lập môi trường](docs/superpowers/plans/2026-11-29-environment-setup.md)
-- [Hướng dẫn đóng góp](AGENT.md)
+- [Hướng dẫn đóng góp](AGENTS.md)
