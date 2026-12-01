@@ -1,0 +1,24 @@
+# Development seeds. The final experiments pair protocols across 30 seeds.
+seed_list: [0, 1, 2]
+n_nodes: 100
+area: [100, 100]
+sink: [50, 50]
+radius_m: 25
+e0_joule: 0.5
+packet_bits: 4000
+bitrate_bps: 250000
+send_interval_s: 5
+ttl: 20
+
+radio:
+  e_elec: 5.0e-8     # J/bit
+  eps_fs: 1.0e-11    # J/(bit m²)
+  eps_mp: 1.3e-15    # J/(bit m⁴)
+
+protocol: gear_lite
+gear_lite:
+  alpha: 0.5
+  energy_threshold: 0.2
+  penalty: 0.2
+  hello_every_rounds: 10
+  hello_bits: 64

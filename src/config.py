@@ -1,0 +1,58 @@
+"""Load a WSN scenario from YAML."""
+
+from math import isfinite
+from pathlib import Path
+
+import yaml
+
+
+SCENARIO_FIELDS = (
+    "seed_list", "n_nodes", "area", "sink", "radius_m", "e0_joule",
+    "packet_bits", "bitrate_bps", "send_interval_s", "ttl", "radio", "protocol",
+)
+RADIO_FIELDS = ("e_elec", "eps_fs", "eps_mp")
+GEAR_FIELDS = ("alpha", "energy_threshold", "penalty", "hello_every_rounds", "hello_bits")
+
+
+def _require_fields(mapping, keys, path, section=""):
+    if not isinstance(mapping, dict):
+        raise ValueError(f"{path}: expected a mapping for {section or 'the scenario'}")
+    for key in keys:
+        if key not in mapping:
+            name = f"{section}.{key}" if section else key
+            raise ValueError(f"{path}: missing required field {name}")
+
+
+def _is_number(value):
+    return type(value) in (int, float) and isfinite(value)
+
+
+def load_config(path: str | Path) -> dict:
+    """Read a scenario and report invalid fields with their YAML key paths."""
+    path = Path(path)
+    with path.open(encoding="utf-8") as stream:
+        config = yaml.safe_load(stream)
+
+    _require_fields(config, SCENARIO_FIELDS, path)
+    if type(config["packet_bits"]) is not int or config["packet_bits"] <= 0:
+        raise ValueError(f"{path}: packet_bits must be a positive integer")
+
+    radio = config["radio"]
+    _require_fields(radio, RADIO_FIELDS, path, "radio")
+    for key in RADIO_FIELDS:
+        if not _is_number(radio[key]) or radio[key] <= 0:
+            raise ValueError(f"{path}: radio.{key} must be a finite, positive number")
+
+    if config["protocol"] == "gear_lite":
+        _require_fields(config, ("gear_lite",), path)
+        gear = config["gear_lite"]
+        _require_fields(gear, GEAR_FIELDS, path, "gear_lite")
+        for key in ("alpha", "energy_threshold"):
+            if not _is_number(gear[key]) or not 0 <= gear[key] <= 1:
+                raise ValueError(f"{path}: gear_lite.{key} must be a fraction from 0 to 1")
+        if not _is_number(gear["penalty"]) or gear["penalty"] < 0:
+            raise ValueError(f"{path}: gear_lite.penalty must be finite and nonnegative")
+        for key in ("hello_every_rounds", "hello_bits"):
+            if type(gear[key]) is not int or gear[key] <= 0:
+                raise ValueError(f"{path}: gear_lite.{key} must be a positive integer")
+    return config
