@@ -2,7 +2,7 @@
 
 Self-contained project plan. It carries the full context, locked decisions, models, protocol specs, architecture, experiment design, metrics, and an 8-sprint schedule, so it can be handed to a person or a coding agent with no other document.
 
-- Status: Sprint 1 complete. Sprint 2 is next.
+- Status: Sprints 1 to 3 complete. Sprint 4 is next.
 - Timeline: 8 sprints x 2 days = D1 to D16 (about 2.3 weeks)
 - Report language: Vietnamese. Code, comments, identifiers and this plan: English.
 
@@ -438,6 +438,7 @@ On the default scenario sweep alpha 0 to 1 in steps of 0.1, 30 seeds each. Plot 
 | fnd_round, fnd_s, hnd_round | Lifetime |
 | jain_energy, std_eres | Load balance |
 | drops_hole, drops_ttl, drops_dead, drops_no_route | Drops by reason |
+| config_json | Effective scenario configuration, including the selected protocol |
 
 ### 8.3 Sample config
 
@@ -507,15 +508,27 @@ Done when: tests green and 100 connected topologies generate for N = 50, 100, 20
 
 ### S3 (D5-6): Engine and shortest-hop
 
-Tasks
-- `metrics.py`: `on_generate`, `on_deliver`, `on_drop(reason)`, data/ctrl ledger, FND timestamp.
-- `protocols/base.py` (interface 6.2) and `protocols/shortest_hop.py` (BFS, nearest-parent tie-break).
-- `run.py`: source and forward processes as in 6.3; `spend_tx` / `spend_rx` as the only energy sink; dead node triggers `on_node_death`.
-- Write one CSV row with the schema in 8.2.
-- Tests: infinite energy gives PDR = 1; energy conservation; 5-node chain path correct; all paths simple.
+**D5. Routing and metrics**
 
-Deliverable: one full N = 100 shortest-hop run to CSV.
-Done when: the four tests pass; wall-clock time of one run recorded to size the Sprint 7 batch.
+- Reuse the topology builder and seeded random streams from Sprint 2. Compute shortest-hop distances with BFS from the sink over live nodes. Rebuild after a death and choose a neighbor one hop closer, ordered by edge distance and then node ID.
+- Use the configured radio coefficients in the network's TX and RX helpers. Debit at most the available energy, record the debit in the data or control ledger, and record the first death. The sink receives without an energy charge.
+- Count generated, delivered, and dropped packets. Calculate delay and hop count from deliveries, and calculate lifetime in rounds as `fnd_s / send_interval_s`.
+
+**D6. SimPy and CSV**
+
+- Generate one packet per live sensor every `T` seconds, starting at `T`. A shared round clock starts independent forwarding processes. Select the next hop after acquiring the sender's FIFO radio. Spend energy when the hop finishes. Count a packet that reaches the sink on its final TTL hop as delivered.
+- Complete the hop that causes the first death and record its outcome before stopping. Include pending packets in the PDR denominator. Use an optional simulation time limit for tests with unlimited energy.
+- Export one row following section 8.2, with a stable run ID and blank values for undefined metrics. Record the wall-clock duration separately.
+
+Run from the `wsn` directory in PowerShell with the workspace's Python environment.
+
+```powershell
+..\.venv\Scripts\python.exe -m src.run --config configs/base.yaml --protocol shortest_hop --seed 7 --output results/sprint3_shortest_hop_seed7.csv
+```
+
+**Acceptance.** Verify simple paths on the five-vertex chain, a four-hop delay of 64 ms with an idle radio, FIFO at a relay, PDR of 1 with unlimited energy, energy conservation, the distance/ID tie-break, and death handling on the final hop. Check the full suite and compare the CSV bytes from two runs with the same configuration and seed.
+
+**Result.** All 43 tests passed. The two seed 7 runs for 100 nodes took 0.338 s and 0.328 s, and produced identical CSV bytes. FND was 230.064 simulated seconds, or 46.0128 rounds. [Sprint 3 CSV](results/sprint3_shortest_hop_seed7.csv)
 
 ### S4 (D7-8): MTE and AODV
 

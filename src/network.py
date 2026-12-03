@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import inf
 from typing import TYPE_CHECKING
 
 import networkx as nx
 import numpy as np
 from numpy.random import Generator, SeedSequence, default_rng
+
+from .metrics import EnergyKind, Metrics
+from .radio import e_rx, e_tx
 
 if TYPE_CHECKING:
     from simpy import Resource
@@ -25,10 +28,53 @@ class Node:
 
 
 @dataclass
+class Packet:
+    source_id: int
+    generated_at: float
+    bits: int
+    ttl: int
+    path: list[int] = field(init=False)
+    visited: set[int] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.path = [self.source_id]
+        self.visited = {self.source_id}
+
+
+@dataclass
 class Network:
     nodes: dict[int, Node]
     graph: nx.Graph
     sink_id: int
+    metrics: Metrics = field(default_factory=Metrics)
+
+    def spend_tx(
+        self, sender: Node, receiver: Node, bits: int, *,
+        radio: dict, kind: EnergyKind, now: float,
+    ) -> bool:
+        """Debit a completed transmission and report whether the sender died."""
+        distance = self.graph[sender.id][receiver.id]["d"]
+        return self._spend(sender, e_tx(bits, distance, **radio), kind, now)
+
+    def spend_rx(
+        self, receiver: Node, bits: int, *, e_elec: float, kind: EnergyKind, now: float,
+    ) -> bool:
+        """Debit a reception and report whether the receiver died."""
+        return self._spend(receiver, e_rx(bits, e_elec=e_elec), kind, now)
+
+    def _spend(self, node: Node, cost: float, kind: EnergyKind, now: float) -> bool:
+        if node.id == self.sink_id or not node.alive:
+            return False
+
+        spent = min(node.e_res, cost)
+        node.e_res -= spent
+        self.metrics.energy_j[kind] += spent
+        if node.e_res > 0:
+            return False
+
+        node.alive = False
+        self.metrics.on_node_death(now, len(self.nodes) - 1)
+        return True
 
 
 def _build_graph(positions: np.ndarray, radius_m: float) -> nx.Graph:
