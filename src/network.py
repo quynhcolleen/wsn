@@ -47,6 +47,9 @@ class Network:
     graph: nx.Graph
     sink_id: int
     metrics: Metrics = field(default_factory=Metrics)
+    radius_m: float | None = None
+    config: dict | None = None
+    now: float = 0.0
 
     def spend_tx(
         self, sender: Node, receiver: Node, bits: int, *,
@@ -61,6 +64,33 @@ class Network:
     ) -> bool:
         """Debit a reception and report whether the receiver died."""
         return self._spend(receiver, e_rx(bits, e_elec=e_elec), kind, now)
+
+    def spend_broadcast(
+        self, sender: Node, bits: int, *, radio: dict, kind: EnergyKind, now: float,
+        radius_m: float | None = None,
+    ) -> list[Node]:
+        """Debit a broadcast at range R and return nodes depleted during it."""
+        if sender.id != self.sink_id and not sender.alive:
+            return []
+
+        tx_range = self.radius_m if radius_m is None else radius_m
+        if tx_range is None:
+            tx_range = max(
+                (data["d"] for _, _, data in self.graph.edges(data=True)),
+                default=0.0,
+            )
+
+        died: list[Node] = []
+        if self._spend(sender, e_tx(bits, tx_range, **radio), kind, now):
+            died.append(sender)
+
+        for neighbor_id in sender.neighbors:
+            neighbor = self.nodes[neighbor_id]
+            if neighbor.alive and self._spend(
+                neighbor, e_rx(bits, e_elec=radio["e_elec"]), kind, now,
+            ):
+                died.append(neighbor)
+        return died
 
     def _spend(self, node: Node, cost: float, kind: EnergyKind, now: float) -> bool:
         if node.id == self.sink_id or not node.alive:
@@ -126,4 +156,8 @@ def build(cfg: dict, rng: SeedSequence) -> tuple[Network, Generator, Generator]:
         )
         for node_id, (x, y) in enumerate(positions)
     }
-    return Network(nodes, graph, sink_id), topology_rng, traffic_rng
+    return (
+        Network(nodes, graph, sink_id, radius_m=float(radius_m), config=cfg),
+        topology_rng,
+        traffic_rng,
+    )

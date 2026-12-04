@@ -18,13 +18,27 @@ from numpy.random import SeedSequence
 from .config import RADIO_FIELDS, load_config
 from .metrics import DROP_REASONS, Metrics
 from .network import Network, Node, Packet, build
+from .protocols.aodv import AODV
 from .protocols.base import Protocol
+from .protocols.mte import MTE
 from .protocols.shortest_hop import ShortestHop
+
+SUPPORTED_PROTOCOLS = ("shortest_hop", "mte", "aodv")
 
 
 def _positive_number(name: str, value: object) -> None:
     if type(value) not in (int, float) or not isfinite(value) or value <= 0:
         raise ValueError(f"{name} must be a finite, positive number")
+
+
+def create_protocol(name: str) -> Protocol:
+    if name == "shortest_hop":
+        return ShortestHop()
+    if name == "mte":
+        return MTE()
+    if name == "aodv":
+        return AODV()
+    raise ValueError(f"Unsupported protocol: {name}")
 
 
 def simulate(
@@ -53,6 +67,7 @@ def simulate(
     radio = {key: cfg["radio"][key] for key in RADIO_FIELDS}
     for node in sensors:
         node.radio = simpy.Resource(env, capacity=1)
+    net.now = 0.0
     protocol.setup(net)
 
     def forward(node: Node, pkt: Packet):
@@ -65,7 +80,10 @@ def simulate(
                     metrics.on_drop("dead")
                     return
 
+                net.now = env.now
                 next_id = protocol.next_hop(node, pkt)
+                if metrics.fnd_s is not None:
+                    stop.succeed()
                 if next_id is None or next_id in pkt.visited:
                     metrics.on_drop("no_route")
                     return
@@ -78,6 +96,7 @@ def simulate(
                 if stop.triggered:
                     return
 
+                net.now = env.now
                 sender_died = net.spend_tx(
                     node, receiver, pkt.bits, radio=radio, kind="data", now=env.now,
                 )
@@ -115,7 +134,11 @@ def simulate(
             yield env.timeout(interval)
             if stop.triggered:
                 return
+            net.now = env.now
             protocol.on_round(net, env.now)
+            if metrics.fnd_s is not None:
+                stop.succeed()
+                return
             for node in sensors:
                 if node.alive:
                     pkt = Packet(node.id, env.now, bits, ttl)
@@ -181,7 +204,11 @@ def _write_result(path: Path, row: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
-    parser.add_argument("--protocol", choices=("shortest_hop",), help="Override the protocol in the YAML file")
+    parser.add_argument(
+        "--protocol",
+        choices=SUPPORTED_PROTOCOLS,
+        help="Override the protocol in the YAML file",
+    )
     parser.add_argument("--seed", required=True, type=int)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
@@ -191,11 +218,11 @@ def main() -> None:
         cfg = load_config(args.config)
         if args.protocol is not None:
             cfg["protocol"] = args.protocol
-        if cfg["protocol"] != "shortest_hop":
-            parser.error("Sprint 3 supports shortest_hop. Select it with --protocol shortest_hop.")
+        if cfg["protocol"] not in SUPPORTED_PROTOCOLS:
+            parser.error(f"Supported protocols: {', '.join(SUPPORTED_PROTOCOLS)}")
         _positive_number("e0_joule", cfg["e0_joule"])
         net, _, _ = build(cfg, SeedSequence(args.seed))
-        simulate(cfg, net, ShortestHop())
+        simulate(cfg, net, create_protocol(cfg["protocol"]))
         _write_result(args.output, _result_row(cfg, args.seed, net))
     except (OSError, RuntimeError, ValueError) as error:
         parser.error(str(error))
