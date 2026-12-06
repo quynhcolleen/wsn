@@ -2,7 +2,7 @@
 
 Self-contained project plan. It carries the full context, locked decisions, models, protocol specs, architecture, experiment design, metrics, and an 8-sprint schedule, so it can be handed to a person or a coding agent with no other document.
 
-- Status: Sprints 1 to 3 complete. Sprint 4 is next.
+- Status: Sprints 1 to 4 complete. Sprint 5 is next.
 - Timeline: 8 sprints x 2 days = D1 to D16 (about 2.3 weeks)
 - Report language: Vietnamese. Code, comments, identifiers and this plan: English.
 
@@ -544,6 +544,24 @@ Tasks
 
 Deliverable: three baselines on the same topology and seed.
 Done when: AODV control energy is reported separately and the MTE vs shortest-hop result is explained.
+
+**Seed 7 results.** All three baselines used the same 100-node topology, centered sink, 25 m radio range, 5 s send interval, and 0.5 J initial battery per sensor. Each row describes the run through that protocol's own first node death. The two CLI runs per protocol produced identical CSV bytes.
+
+| Protocol | PDR | Mean delay (ms) | Mean hops | First death (s) | First death (rounds) | Energy per delivery (mJ) | Control energy (J) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Shortest-hop](results/sprint3_shortest_hop_seed7.csv) | 98.80% | 118.51 | 2.2244 | 230.064 | 46.0128 | 0.7300 | 0 |
+| [MTE](results/sprint4_mte_seed7.csv) | 99.96% | 79.79 | 2.2296 | 415.208 | 83.0416 | 0.7235 | 0 |
+| [AODV](results/sprint4_aodv_seed7.csv) | 99.43% | 107.42 | 2.2263 | 270.128 | 54.0256 | 1.0199 | 1.553 |
+
+At 25 m, radio electronics dominate each hop's energy cost. MTE kept the same initial hop count for all 100 sources and changed the path for 40. Node 21 died first in both runs. On the initial routes it relayed for 26 other sources under shortest-hop and 14 under MTE. The lighter relay load helps explain why first death came later on this seed even though energy per delivery stayed close. AODV used 1.553 J for control transmissions and receptions, about 28.4% of its total energy.
+
+Run these commands from the repository root with the project Python environment active.
+
+```sh
+python -m src.run --config configs/base.yaml --protocol shortest_hop --seed 7 --output results/sprint3_shortest_hop_seed7.csv
+python -m src.run --config configs/base.yaml --protocol mte --seed 7 --output results/sprint4_mte_seed7.csv
+python -m src.run --config configs/base.yaml --protocol aodv --seed 7 --output results/sprint4_aodv_seed7.csv
+```
 
 ### S5 (D9-10): GEAR-based core (highest risk)
 
