@@ -520,10 +520,10 @@ Done when: tests green and 100 connected topologies generate for N = 50, 100, 20
 - Complete the hop that causes the first death and record its outcome before stopping. Include pending packets in the PDR denominator. Use an optional simulation time limit for tests with unlimited energy.
 - Export one row following section 8.2, with a stable run ID and blank values for undefined metrics. Record the wall-clock duration separately.
 
-Run from the `wsn` directory in PowerShell with the workspace's Python environment.
+Run this command from the repository root. The launcher sets up the environment, runs the checks, and writes a seed 7 shortest-hop demo to `results/sprint3_demo.csv`. Use `py -3` in PowerShell or `python3` on systems where Python is installed under that name.
 
-```powershell
-..\.venv\Scripts\python.exe -m src.run --config configs/base.yaml --protocol shortest_hop --seed 7 --output results/sprint3_shortest_hop_seed7.csv
+```sh
+python -m src.bootstrap
 ```
 
 **Acceptance.** Verify simple paths on the five-vertex chain, a four-hop delay of 64 ms with an idle radio, FIFO at a relay, PDR of 1 with unlimited energy, energy conservation, the distance/ID tie-break, and death handling on the final hop. Check the full suite and compare the CSV bytes from two runs with the same configuration and seed.

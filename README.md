@@ -44,7 +44,17 @@
 
 ## Bắt đầu
 
-Cần có Bash, GNU Make và Python 3.11 trở lên với `venv` và `ensurepip`. Từ thư mục gốc của dự án, chạy lệnh sau để mở Bash với môi trường ảo đã được kích hoạt.
+Cài Python 3.11 trở lên có `venv` và `ensurepip`, rồi chạy từ thư mục gốc của dự án.
+
+```sh
+python -m src.bootstrap
+```
+
+Trên Windows PowerShell, dùng `py -3 -m src.bootstrap` nếu Python được gọi bằng `py`. Nếu máy dùng tên `python3`, chạy `python3 -m src.bootstrap`.
+
+Lệnh tự tạo hoặc dùng lại `.venv`, cài thư viện, chạy `pip check` và `pytest`, rồi xuất kết quả mô phỏng 100 nút với seed 7 vào `results/sprint3_demo.csv`.
+
+Trên Linux, macOS hoặc WSL, dùng Bash và GNU Make để mở phiên làm việc tương tác với môi trường ảo đã kích hoạt.
 
 ```sh
 make up
