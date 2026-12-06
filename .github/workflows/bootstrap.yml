@@ -1,0 +1,31 @@
+name: Bootstrap
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-install:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install, check, and run the demo
+        run: python -m src.bootstrap
+      - name: Verify the demo CSV
+        run: >-
+          python -c "import csv; from pathlib import Path;
+          rows = list(csv.DictReader(Path('results/sprint3_demo.csv').read_text(encoding='utf-8').splitlines()));
+          assert len(rows) == 1, rows; row = rows[0];
+          assert (row['protocol'], row['seed'], row['n_nodes']) == ('shortest_hop', '7', '100'), row"

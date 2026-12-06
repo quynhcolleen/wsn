@@ -1,8 +1,14 @@
+import csv
+from hashlib import sha256
+import json
 from math import inf
 from pathlib import Path
+import subprocess
+import sys
 
 import networkx as nx
 import pytest
+import yaml
 from numpy.random import SeedSequence
 
 from src.config import load_config
@@ -42,7 +48,7 @@ def network_with_edges(edges, *, sink, energy, radius_m=25.0):
 
 
 def test_mte_chooses_lower_energy_multihop_over_expensive_direct_link():
-    # Direct link 0 -> 2 at 120 m costs e_tx(4000, 120) + e_rx(4000) ≈ 1278.7 uJ.
+    # Direct link 0 -> 2 at 120 m costs e_tx(4000, 120) + e_rx(4000) = 1478.272 uJ.
     # Two 60 m hops 0 -> 1 -> 2 cost 2 * (e_tx(4000, 60) + e_rx(4000)) = 1088 uJ.
     net = network_with_edges([(0, 2, 120.0), (0, 1, 60.0), (1, 2, 60.0)], sink=2, energy=0.5)
     protocol = MTE()
@@ -118,12 +124,189 @@ def test_aodv_deletes_route_on_node_death_and_rediscovers():
     assert protocol.next_hop(net.nodes[0], Packet(0, 0, 4000, 20)) == 1
     assert 0 in protocol.routes
 
-    net.nodes[1].alive = False
+    assert net.spend_rx(net.nodes[1], 10_000_000, e_elec=50e-9, kind="data", now=5.0)
+    assert net.metrics.fnd_s == 5.0
+    net.now = 5.0
     protocol.on_node_death(net, net.nodes[1])
     assert 0 not in protocol.routes
 
     assert protocol.next_hop(net.nodes[0], Packet(0, 5.0, 4000, 20)) == 2
     assert protocol.discoveries == 2
+
+
+def test_aodv_charges_discovery_airtime_and_reuses_cache_until_expiry(scenario):
+    net = network_with_edges([(0, 1, 25.0)], sink=1, energy=0.5)
+    protocol = AODV(route_timeout_s=9.0)
+
+    metrics = simulate(scenario, net, protocol, until_s=15.1)
+
+    assert metrics.delays_s == pytest.approx([0.017408, 0.016, 0.017408])
+    assert protocol.discoveries == 2
+    assert protocol.rreq_broadcasts == 2
+
+
+def test_aodv_prefers_the_first_arrival_over_the_nearer_busy_relay(scenario):
+    edges = [(0, 1, 10), (0, 2, 20), (1, 3, 15), (2, 3, 20), (1, 4, 20)]
+    net = network_with_edges(edges, sink=3, energy=0.5)
+    # Node 4 sends first. Its request is ahead of node 0's on relay 1's radio.
+    net.nodes = {node_id: net.nodes[node_id] for node_id in (4, 0, 1, 2, 3)}
+    protocol = AODV()
+
+    metrics = simulate(scenario, net, protocol, until_s=5.15)
+
+    assert protocol.routes[0].path == (0, 2, 3)
+    assert metrics.paths[0] == [0, 2, 3]
+
+
+@pytest.mark.parametrize(("sink_distances", "expected"), [((25, 15), 2), ((20, 20), 1)])
+def test_aodv_resolves_exact_arrival_ties_by_distance_then_id(scenario, sink_distances, expected):
+    edges = [(0, 1, 10), (0, 2, 20), (1, 3, sink_distances[0]), (2, 3, sink_distances[1])]
+    net = network_with_edges(edges, sink=3, energy=0.5)
+    protocol = AODV()
+
+    simulate(scenario, net, protocol, until_s=5.15)
+
+    assert protocol.routes[0].path == (0, expected, 3)
+
+
+def test_aodv_reply_waits_behind_data_on_the_relay_radio(scenario):
+    net = network_with_edges([(0, 1, 25.0), (1, 2, 25.0)], sink=2, energy=0.5)
+    protocol = AODV()
+
+    metrics = simulate(scenario, net, protocol, until_s=5.1)
+
+    # The relay's own data finishes at 17.536 ms. Its 0.640 ms reply
+    # to node 0 follows, then node 0's data needs two 16 ms hops.
+    assert metrics.delays_s == pytest.approx([0.017536, 0.050176])
+    assert metrics.paths == {1: [1, 2], 0: [0, 1, 2]}
+
+
+def test_aodv_stops_at_first_death_during_rreq(scenario):
+    net = network_with_edges([(0, 1, 25.0), (1, 2, 25.0)], sink=2, energy=0.5)
+    net.nodes[0].e_res = 10e-6
+    protocol = AODV()
+
+    metrics = simulate(scenario, net, protocol)
+
+    # Both sources broadcast first. The remaining 10 uJ at node 0 and the
+    # TX and RX at node 1 are the only debits at the cutoff.
+    assert metrics.fnd_s == 5.000768
+    assert metrics.energy_j == {"data": 0.0, "ctrl": pytest.approx(30.4e-6)}
+    assert protocol.rreq_broadcasts == 2
+    assert metrics.generated == 2 and metrics.delivered == 0
+    assert not metrics.drops
+    assert protocol.routes == {}
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2, 3), (1, 0, 2, 3)])
+def test_aodv_completes_rreq_if_another_broadcast_kills_its_sender(scenario, order):
+    net = network_with_edges([(0, 1, 25), (1, 2, 25), (2, 3, 25)], sink=3, energy=0.5)
+    net.nodes = {node_id: net.nodes[node_id] for node_id in order}
+    net.nodes[1].e_res = 5e-6
+    protocol = AODV()
+
+    metrics = simulate(scenario, net, protocol)
+
+    # Node 1 depletes its remaining battery. Both live neighbors pay TX and RX.
+    assert protocol.rreq_broadcasts == 3
+    assert metrics.fnd_s == 5.000768
+    assert metrics.energy_j == {"data": 0.0, "ctrl": pytest.approx(45.8e-6)}
+    assert not metrics.drops
+
+
+def test_aodv_stops_at_first_death_during_rrep(scenario):
+    net = network_with_edges([(0, 1, 25.0)], sink=1, energy=15e-6)
+    protocol = AODV()
+
+    metrics = simulate(scenario, net, protocol)
+
+    assert metrics.fnd_s == 5.001408
+    assert metrics.energy_j == {"data": 0.0, "ctrl": pytest.approx(15e-6)}
+    assert metrics.generated == 1 and metrics.delivered == 0
+    assert not metrics.drops
+    assert protocol.routes == {}
+
+
+def test_aodv_time_limit_leaves_an_unfinished_reply_pending(scenario):
+    net = network_with_edges([(0, 1, 25.0)], sink=1, energy=0.5)
+    protocol = AODV()
+
+    metrics = simulate(scenario, net, protocol, until_s=5.001)
+
+    assert metrics.fnd_s is None
+    assert metrics.energy_j == {"data": 0.0, "ctrl": pytest.approx(10.8e-6)}
+    assert metrics.generated == 1 and metrics.delivered == 0
+    assert not metrics.drops
+    assert protocol.routes == {}
+
+
+@pytest.mark.parametrize("limit", [5.000768, 5.1])
+def test_aodv_flood_without_a_sink_path_records_no_route(scenario, limit):
+    net = network_with_edges([], sink=1, energy=0.5)
+
+    metrics = simulate(scenario, net, AODV(), until_s=limit)
+
+    assert metrics.generated == 1 and metrics.delivered == 0
+    assert metrics.drops == {"no_route": 1}
+    assert metrics.energy_j == {"data": 0.0, "ctrl": pytest.approx(10.8e-6)}
+
+
+def test_aodv_reuses_a_discovery_already_in_progress(scenario):
+    net = network_with_edges([(0, 1, 25.0)], sink=1, energy=0.5)
+    protocol = AODV()
+
+    metrics = simulate(dict(scenario, send_interval_s=0.001), net, protocol, until_s=0.019)
+
+    assert protocol.discoveries == 1
+    assert protocol.rreq_broadcasts == 1
+    assert metrics.generated == 18
+    assert metrics.delays_s == pytest.approx([0.017408])
+
+
+def test_aodv_rediscovers_if_a_waiting_packets_route_expires(scenario):
+    net = network_with_edges([(0, 1, 25.0)], sink=1, energy=0.5)
+    protocol = AODV(route_timeout_s=0.005)
+
+    metrics = simulate(dict(scenario, send_interval_s=0.001), net, protocol, until_s=0.04)
+
+    assert metrics.delivered == 2
+    assert metrics.delays_s == pytest.approx([0.017408, 0.033816])
+    assert not metrics.drops
+
+
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [
+        ({}, {"rreq_bits": 192, "rrep_bits": 160, "route_timeout_s": 300.0}),
+        (
+            {"rreq_bits": "96", "rrep_bits": "80", "route_timeout_s": "6.25"},
+            {"rreq_bits": 96, "rrep_bits": 80, "route_timeout_s": 6.25},
+        ),
+    ],
+)
+def test_aodv_csv_contains_effective_config(scenario, tmp_path, settings, expected):
+    cfg = dict(scenario, n_nodes=1, area=[1, 1], sink=[0, 0], e0_joule=0.001)
+    if settings:
+        cfg["aodv"] = settings
+    config_path = tmp_path / "scenario.yaml"
+    config_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    output = tmp_path / "result.csv"
+
+    subprocess.run(
+        [sys.executable, "-m", "src.run", "--config", str(config_path),
+         "--protocol", "aodv", "--seed", "7", "--output", str(output)],
+        cwd=Path(__file__).resolve().parents[1], check=True,
+    )
+
+    payload = output.read_bytes()
+    row, = csv.DictReader(payload.decode("utf-8").splitlines())
+    config_json = row["config_json"]
+    recorded = json.loads(config_json)
+    assert recorded["protocol"] == "aodv"
+    assert recorded["aodv"] == expected
+    assert row["seed"] == "7"
+    assert row["run_id"] == sha256(f"7:{config_json}".encode("utf-8")).hexdigest()
+    assert b"\r\n" not in payload
 
 
 def test_only_aodv_incurs_control_energy_and_all_baselines_conserve_energy(scenario):

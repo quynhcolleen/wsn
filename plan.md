@@ -2,7 +2,7 @@
 
 Self-contained project plan. It carries the full context, locked decisions, models, protocol specs, architecture, experiment design, metrics, and an 8-sprint schedule, so it can be handed to a person or a coding agent with no other document.
 
-- Status: Sprints 1 to 3 complete. Sprint 4 is next.
+- Status: Sprints 1 to 4 complete. Sprint 5 is next.
 - Timeline: 8 sprints x 2 days = D1 to D16 (about 2.3 weeks)
 - Report language: Vietnamese. Code, comments, identifiers and this plan: English.
 
@@ -373,11 +373,11 @@ def forward(env, net, node, pkt, proto):
 | alpha (GEAR-based) | 0 to 1 step 0.1 | best from sweep |
 | Protocol | shortest-hop, MTE, AODV, GEAR-based | all four |
 
-**Run counts.** Full factorial over N, sink, T, E0 is 3 x 2 x 3 x 2 = 36 configs x 4 protocols x 30 seeds = 4320 runs (not planned). **Planned: one-factor-at-a-time around the default**: 1 + 2 + 1 + 2 + 1 = 7 configs x 4 protocols x 30 seeds = **840 runs**. Plus the alpha sweep: 11 levels x 30 seeds = 330 GEAR-based runs on the default scenario.
+**Run counts.** Full factorial over N, sink, T, E0 would require 36 configs x 4 protocols x 30 seeds = 4320 lifetime runs. The planned one-factor-at-a-time design uses 7 configs x 4 protocols x 30 seeds = **840 lifetime runs**. The alpha sweep adds 11 levels x 30 seeds = 330 GEAR-based lifetime runs on the default scenario. Count the shared-window reruns in section 7.4 separately.
 
 ### 7.2 Fairness
 
-Same topology, seed, energy model, stop condition and metric definitions for all protocols. Same tie-break rule. Control energy (RREQ, HELLO) counted in total energy and also reported separately.
+Use the same topology, seed, energy model, tie-break rule, and metric definitions for all protocols. Include control energy in total energy and report it separately.
 
 ### 7.3 Statistics
 
@@ -385,7 +385,9 @@ Same topology, seed, energy model, stop condition and metric definitions for all
 
 ### 7.4 Stop condition and measurement window
 
-Run until FND (optionally until HND). PDR and delay are measured over [0, FND] for all protocols so the window is identical.
+For each Sprint 7 scenario and seed, first run each protocol to its own FND and report those lifetimes separately. Use the earliest FND in the comparison as the common cutoff. Rebuild the same seeded topology for each protocol and rerun through that cutoff to measure PDR and delay over the same interval. Record the common cutoff with those measurements.
+
+Count transmissions finishing at the cutoff and include pending packets in the PDR denominator. Calculate mean delay from delivered packets. Sprint 4 CSVs are single-run snapshots through each protocol's own FND. Report energy per delivered packet using the energy and delivery count from the same run.
 
 ### 7.5 Alpha sweep
 
@@ -409,8 +411,8 @@ On the default scenario sweep alpha 0 to 1 in steps of 0.1, 30 seeds each. Plot 
 
 | Metric | Definition | Notes |
 |---|---|---|
-| PDR | packets received / packets generated, over [0, FND] | All drop reasons count as loss |
-| End-to-end delay | mean (t_receive - t_generate) of delivered packets | Includes queueing, transmit time at every hop |
+| PDR | packets received / packets generated in the measurement window | Includes pending packets in the denominator. See section 7.4 for the cutoff. |
+| End-to-end delay | mean (t_receive - t_generate) of packets delivered in the measurement window | Includes queueing and transmit time at every hop |
 | Total energy | sum (E0 - E_res) over nodes at FND | Split `data` / `ctrl` |
 | Energy per packet | total energy / packets received | Fair when PDR differs |
 | FND | round and seconds when the first node dies | Primary |
@@ -438,7 +440,7 @@ On the default scenario sweep alpha 0 to 1 in steps of 0.1, 30 seeds each. Plot 
 | fnd_round, fnd_s, hnd_round | Lifetime |
 | jain_energy, std_eres | Load balance |
 | drops_hole, drops_ttl, drops_dead, drops_no_route | Drops by reason |
-| config_json | Effective scenario configuration, including the selected protocol |
+| config_json | Effective scenario configuration, including the selected protocol and resolved AODV settings when applicable |
 
 ### 8.3 Sample config
 
@@ -520,10 +522,10 @@ Done when: tests green and 100 connected topologies generate for N = 50, 100, 20
 - Complete the hop that causes the first death and record its outcome before stopping. Include pending packets in the PDR denominator. Use an optional simulation time limit for tests with unlimited energy.
 - Export one row following section 8.2, with a stable run ID and blank values for undefined metrics. Record the wall-clock duration separately.
 
-Run from the `wsn` directory in PowerShell with the workspace's Python environment.
+Run this command from the repository root. The launcher sets up the environment, runs the checks, and writes a seed 7 shortest-hop demo to `results/sprint3_demo.csv`. Use `py -3` in PowerShell or `python3` on systems where Python is installed under that name.
 
-```powershell
-..\.venv\Scripts\python.exe -m src.run --config configs/base.yaml --protocol shortest_hop --seed 7 --output results/sprint3_shortest_hop_seed7.csv
+```sh
+python -m src.bootstrap
 ```
 
 **Acceptance.** Verify simple paths on the five-vertex chain, a four-hop delay of 64 ms with an idle radio, FIFO at a relay, PDR of 1 with unlimited energy, energy conservation, the distance/ID tie-break, and death handling on the final hop. Check the full suite and compare the CSV bytes from two runs with the same configuration and seed.
@@ -542,6 +544,24 @@ Tasks
 
 Deliverable: three baselines on the same topology and seed.
 Done when: AODV control energy is reported separately and the MTE vs shortest-hop result is explained.
+
+**Seed 7 results.** All three baselines used the same 100-node topology, centered sink, 25 m radio range, 5 s send interval, and 0.5 J initial battery per sensor. Each row describes the run through that protocol's own first node death. The two CLI runs per protocol produced identical CSV bytes.
+
+| Protocol | PDR | Mean delay (ms) | Mean hops | First death (s) | First death (rounds) | Energy per delivery (mJ) | Control energy (J) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Shortest-hop](results/sprint3_shortest_hop_seed7.csv) | 98.80% | 118.51 | 2.2244 | 230.064 | 46.0128 | 0.7300 | 0 |
+| [MTE](results/sprint4_mte_seed7.csv) | 99.96% | 79.79 | 2.2296 | 415.208 | 83.0416 | 0.7235 | 0 |
+| [AODV](results/sprint4_aodv_seed7.csv) | 99.43% | 107.42 | 2.2263 | 270.128 | 54.0256 | 1.0199 | 1.553 |
+
+At 25 m, radio electronics dominate each hop's energy cost. MTE kept the same initial hop count for all 100 sources and changed the path for 40. Node 21 died first in both runs. On the initial routes it relayed for 26 other sources under shortest-hop and 14 under MTE. The lighter relay load helps explain why first death came later on this seed even though energy per delivery stayed close. AODV used 1.553 J for control transmissions and receptions, about 28.4% of its total energy.
+
+Run these commands from the repository root with the project Python environment active.
+
+```sh
+python -m src.run --config configs/base.yaml --protocol shortest_hop --seed 7 --output results/sprint3_shortest_hop_seed7.csv
+python -m src.run --config configs/base.yaml --protocol mte --seed 7 --output results/sprint4_mte_seed7.csv
+python -m src.run --config configs/base.yaml --protocol aodv --seed 7 --output results/sprint4_aodv_seed7.csv
+```
 
 ### S5 (D9-10): GEAR-based core (highest risk)
 
@@ -570,7 +590,7 @@ Done when: no unexplained numbers remain (cross-check against section 11 table).
 ### S7 (D13-14): Bulk runs, plots, significance
 
 Tasks
-- Generate scenario files: default plus one-factor-at-a-time (N, sink, T, E0), giving 840 runs; plus the alpha sweep (11 x 30 GEAR-based runs).
+- Generate the default and one-factor-at-a-time scenarios (N, sink, T, E0) for 840 lifetime runs and the alpha sweep for 330 GEAR-based lifetime runs. Collect PDR and delay with the shared cutoff from section 7.4.
 - Run with `multiprocessing.Pool`; write one CSV row per run so an interrupted batch can resume.
 - `plots.py`: bar charts with 95% CI for PDR, delay, energy per packet and FND versus N and T; alpha-sweep curves; residual-energy heat map.
 - Paired test per seed: GEAR-based vs best baseline on FND (Wilcoxon if skewed).
@@ -589,6 +609,10 @@ Tasks
 
 Deliverable: report, slides, reproducible repo.
 Done when: the final checklist in section 13 passes.
+
+### Future extension — Local results dashboard
+
+After the eight sprints, consider a local browser dashboard launched with `make dashboard`. Users could select a protocol, seed, and scenario, then run the existing simulator and view packet delivery ratio, mean delay, mean hop count, time to first node death, and energy use in a table. Show control energy separately and keep the results available as CSV.
 
 ### Risk handling
 

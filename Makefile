@@ -1,7 +1,6 @@
 .DEFAULT_GOAL := help
 
 PYTHON ?= python3
-VENV_PYTHON := .venv/bin/python
 
 .PHONY: help setup up check
 
@@ -13,20 +12,11 @@ help:
 	    'make help    List available targets' \
 	    'Set PYTHON=python3.11 to select an interpreter when creating .venv.'
 
-setup: .venv/.requirements-installed
+setup:
+	"$(PYTHON)" -m src.bootstrap --setup-only
 
 up: setup
 	@bash --rcfile .venv/bin/activate -i
 
-.venv/.created:
-	@"$(PYTHON)" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "WSN requires Python 3.11 or newer")'
-	"$(PYTHON)" -m venv .venv
-	@touch $@
-
-.venv/.requirements-installed: requirements.txt .venv/.created
-	$(VENV_PYTHON) -m pip install -r requirements.txt
-	@touch $@
-
-check: setup
-	$(VENV_PYTHON) -m pip check
-	$(VENV_PYTHON) -m pytest
+check:
+	"$(PYTHON)" -m src.bootstrap --check-only

@@ -6,7 +6,9 @@ import argparse
 import csv
 import hashlib
 import json
-from math import isfinite
+from fractions import Fraction
+from functools import partial
+from math import inf, isfinite
 from pathlib import Path
 from statistics import pstdev
 from tempfile import NamedTemporaryFile
@@ -19,9 +21,10 @@ from .config import RADIO_FIELDS, load_config
 from .metrics import DROP_REASONS, Metrics
 from .network import Network, Node, Packet, build
 from .protocols.aodv import AODV
-from .protocols.base import Protocol
+from .protocols.base import DiscoveryOutcome, Protocol
 from .protocols.mte import MTE
 from .protocols.shortest_hop import ShortestHop
+from .timing import RECORD_OUTCOME, START_WORK, ScheduledEvent, SimulationEnvironment
 
 SUPPORTED_PROTOCOLS = ("shortest_hop", "mte", "aodv")
 
@@ -61,92 +64,146 @@ def simulate(
     elif not any(node.alive and isfinite(node.e_res) for node in sensors):
         raise ValueError("until_s is required without a live sensor with finite energy")
 
-    env = simpy.Environment()
-    stop = env.event()
+    env = SimulationEnvironment()
     metrics = net.metrics
+    # Use the configured decimal values for event ordering and cutoff comparisons.
+    round_interval = Fraction(str(interval))
+    radio_bitrate = Fraction(str(bitrate))
+    data_airtime = bits / radio_bitrate
+    time_limit = inf if until_s is None else Fraction(str(until_s))
     radio = {key: cfg["radio"][key] for key in RADIO_FIELDS}
-    for node in sensors:
+    for node in net.nodes.values():
         node.radio = simpy.Resource(env, capacity=1)
+    if net.config is None:
+        net.config = cfg
     net.now = 0.0
     protocol.setup(net)
 
+    def at_cutoff() -> bool:
+        return metrics.fnd_s is not None or env.now >= time_limit
+
+    def record_outcome(receiver: Node, pkt: Packet, _event: simpy.Event) -> None:
+        if receiver.id == net.sink_id:
+            metrics.on_deliver(pkt, float(env.now))
+        elif not receiver.alive:
+            metrics.on_drop("dead")
+        elif pkt.ttl == 0:
+            metrics.on_drop("ttl")
+
+    def send_control(sender: Node, receiver: Node | None, size: int, control_radio: dict):
+        if at_cutoff():
+            return False
+        with sender.radio.request() as request:
+            yield request
+            completion_order = env.reserve_order()
+            yield ScheduledEvent(env, START_WORK)
+            if at_cutoff() or not sender.alive or (receiver is not None and not receiver.alive):
+                return False
+            yield ScheduledEvent(
+                env, simpy.events.NORMAL, delay=size / radio_bitrate, order=completion_order,
+            )
+            net.now = float(env.now)
+            for dead in net.spend_control(sender, receiver, size, radio=control_radio, now=net.now):
+                protocol.on_node_death(net, dead)
+        return True
+
+    def send_data(node: Node, pkt: Packet, completion_order: int):
+        net.now = float(env.now)
+        next_id = protocol.forwarding_hop(node, pkt, env.now)
+        if at_cutoff():
+            return None
+        if next_id is None or next_id in pkt.visited:
+            metrics.on_drop("no_route")
+            return None
+        receiver = net.nodes[next_id]
+        if not receiver.alive:
+            metrics.on_drop("dead")
+            return None
+
+        yield ScheduledEvent(env, simpy.events.NORMAL, delay=data_airtime, order=completion_order)
+
+        now = float(env.now)
+        net.now = now
+        sender_died = net.spend_tx(node, receiver, pkt.bits, radio=radio, kind="data", now=now)
+        receiver_died = net.spend_rx(receiver, pkt.bits, e_elec=radio["e_elec"], kind="data", now=now)
+        if sender_died:
+            protocol.on_node_death(net, node)
+        if receiver_died:
+            protocol.on_node_death(net, receiver)
+        return receiver
+
     def forward(node: Node, pkt: Packet):
-        while not stop.triggered:
+        while not at_cutoff():
             with node.radio.request() as request:
                 yield request
-                if stop.triggered:
+                if at_cutoff():
+                    return
+                # Preserve normal scheduling order without queuing rejected sends.
+                completion_order = env.reserve_order()
+                yield ScheduledEvent(env, START_WORK)
+                if at_cutoff():
                     return
                 if not node.alive:
                     metrics.on_drop("dead")
                     return
 
-                net.now = env.now
-                next_id = protocol.next_hop(node, pkt)
-                if metrics.fnd_s is not None:
-                    stop.succeed()
-                if next_id is None or next_id in pkt.visited:
+                discovery = protocol.prepare_route(node, pkt, env, send_control)
+                if discovery is None:
+                    receiver = yield from send_data(node, pkt, completion_order)
+
+            if discovery is not None:
+                result = yield discovery
+                if result is DiscoveryOutcome.UNREACHABLE:
                     metrics.on_drop("no_route")
                     return
-                receiver = net.nodes[next_id]
-                if not receiver.alive:
-                    metrics.on_drop("dead")
+                if result is DiscoveryOutcome.INTERRUPTED:
                     return
+                continue
+            if receiver is None:
+                return
 
-                yield env.timeout(pkt.bits / bitrate)
-                if stop.triggered:
-                    return
+            pkt.ttl -= 1
+            pkt.path.append(receiver.id)
+            pkt.visited.add(receiver.id)
+            outcome = ScheduledEvent(env, RECORD_OUTCOME)
+            outcome.callbacks.append(partial(record_outcome, receiver, pkt))
+            if receiver.id == net.sink_id or not receiver.alive or pkt.ttl == 0:
+                return
+            # Reserve the next radio in arrival order before outcomes are recorded.
+            node = receiver
 
-                net.now = env.now
-                sender_died = net.spend_tx(
-                    node, receiver, pkt.bits, radio=radio, kind="data", now=env.now,
-                )
-                receiver_died = net.spend_rx(
-                    receiver, pkt.bits, e_elec=radio["e_elec"], kind="data", now=env.now,
-                )
-                if sender_died:
-                    protocol.on_node_death(net, node)
-                if receiver_died:
-                    protocol.on_node_death(net, receiver)
-
-                pkt.ttl -= 1
-                pkt.path.append(next_id)
-                pkt.visited.add(next_id)
-                if receiver.id == net.sink_id:
-                    metrics.on_deliver(pkt, env.now)
-                    finished = True
-                elif not receiver.alive:
-                    metrics.on_drop("dead")
-                    finished = True
-                elif pkt.ttl == 0:
-                    metrics.on_drop("ttl")
-                    finished = True
-                else:
-                    finished = False
-
-                if metrics.fnd_s is not None:
-                    stop.succeed()
-                if finished:
-                    return
-                node = receiver
+    def start_round(packets: list[tuple[Node, Packet]], _event: simpy.Event) -> None:
+        if at_cutoff():
+            return
+        now = float(env.now)
+        net.now = now
+        protocol.on_round(net, now)
+        if at_cutoff():
+            return
+        for node, pkt in packets:
+            if node.alive:
+                metrics.on_generate(pkt)
 
     def generate_rounds():
-        while not stop.triggered:
-            yield env.timeout(interval)
-            if stop.triggered:
+        while not at_cutoff():
+            yield env.timeout(round_interval)
+            if at_cutoff():
                 return
-            net.now = env.now
-            protocol.on_round(net, env.now)
-            if metrics.fnd_s is not None:
-                stop.succeed()
-                return
-            for node in sensors:
-                if node.alive:
-                    pkt = Packet(node.id, env.now, bits, ttl)
-                    metrics.on_generate(pkt)
-                    env.process(forward(node, pkt))
+            now = float(env.now)
+            packets = [(node, Packet(node.id, now, bits, ttl)) for node in sensors if node.alive]
+            # Count the round before its send gates and after due completions.
+            start = ScheduledEvent(env, START_WORK)
+            start.callbacks.append(partial(start_round, packets))
+            for node, pkt in packets:
+                env.process(forward(node, pkt))
 
     env.process(generate_rounds())
-    env.run(until=stop if until_s is None else stop | env.timeout(until_s))
+    # Drain the cutoff timestamp so every due hop can finish and record its outcome.
+    deadline = time_limit
+    while (next_time := env.peek()) < inf and next_time <= deadline:
+        env.step()
+        if metrics.fnd_s is not None:
+            deadline = min(deadline, env.now)
     return metrics
 
 
@@ -192,7 +249,7 @@ def _write_result(path: Path, row: dict) -> None:
             mode="w", dir=path.parent, encoding="utf-8", newline="", delete=False,
         ) as stream:
             temporary_path = Path(stream.name)
-            writer = csv.DictWriter(stream, fieldnames=list(row))
+            writer = csv.DictWriter(stream, fieldnames=list(row), lineterminator="\n")
             writer.writeheader()
             writer.writerow(row)
         temporary_path.replace(path)
@@ -222,7 +279,16 @@ def main() -> None:
             parser.error(f"Supported protocols: {', '.join(SUPPORTED_PROTOCOLS)}")
         _positive_number("e0_joule", cfg["e0_joule"])
         net, _, _ = build(cfg, SeedSequence(args.seed))
-        simulate(cfg, net, create_protocol(cfg["protocol"]))
+        protocol = create_protocol(cfg["protocol"])
+        simulate(cfg, net, protocol)
+        if isinstance(protocol, AODV):
+            aodv = dict(
+                cfg.get("aodv", {}),
+                rreq_bits=protocol.rreq_bits,
+                rrep_bits=protocol.rrep_bits,
+                route_timeout_s=protocol.route_timeout_s,
+            )
+            cfg = dict(cfg, aodv=aodv)
         _write_result(args.output, _result_row(cfg, args.seed, net))
     except (OSError, RuntimeError, ValueError) as error:
         parser.error(str(error))
