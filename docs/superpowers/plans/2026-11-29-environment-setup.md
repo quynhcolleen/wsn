@@ -34,6 +34,8 @@ The launcher runs every step through `.venv/Scripts/python.exe` on Windows or `.
 
 ## Bootstrap verification
 
+The GitHub Actions `Bootstrap` workflow runs the launcher from fresh checkouts on Linux, Windows PowerShell, and macOS with Python 3.11 and 3.13. Each job checks that the demo contains exactly one row for shortest-hop, 100 nodes, and seed 7.
+
 On Ubuntu 25.10 x86-64 with GNU Make 4.4.1 and CPython 3.13.7, `make check` passed from a fresh environment and again with the same environment. Both runs used a headless session and reported `No broken requirements found.` and `1 passed`. An isolated setup check also verified retry after a failed install and reinstallation after a requirements edit.
 
 For Python 3.11, compatibility was checked against the `Requires-Python` metadata on PyPI for all eight pinned releases. Runtime verification used Python 3.13.7.
