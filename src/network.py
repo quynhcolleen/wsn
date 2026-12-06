@@ -67,10 +67,10 @@ class Network:
 
     def spend_broadcast(
         self, sender: Node, bits: int, *, radio: dict, kind: EnergyKind, now: float,
-        radius_m: float | None = None,
+        radius_m: float | None = None, in_flight: bool = False,
     ) -> list[Node]:
-        """Debit a broadcast at range R and return nodes depleted during it."""
-        if sender.id != self.sink_id and not sender.alive:
+        """Debit a broadcast, including live receivers if it was already in flight."""
+        if not in_flight and not sender.alive and sender.id != self.sink_id:
             return []
 
         tx_range = self.radius_m if radius_m is None else radius_m
@@ -90,6 +90,20 @@ class Network:
                 neighbor, e_rx(bits, e_elec=radio["e_elec"]), kind, now,
             ):
                 died.append(neighbor)
+        return died
+
+    def spend_control(
+        self, sender: Node, receiver: Node | None, bits: int, *, radio: dict, now: float,
+    ) -> list[Node]:
+        """Debit one completed control broadcast or unicast."""
+        if receiver is None:
+            return self.spend_broadcast(sender, bits, radio=radio, kind="ctrl", now=now, in_flight=True)
+
+        died = []
+        if self.spend_tx(sender, receiver, bits, radio=radio, kind="ctrl", now=now):
+            died.append(sender)
+        if self.spend_rx(receiver, bits, e_elec=radio["e_elec"], kind="ctrl", now=now):
+            died.append(receiver)
         return died
 
     def _spend(self, node: Node, cost: float, kind: EnergyKind, now: float) -> bool:

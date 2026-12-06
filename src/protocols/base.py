@@ -1,8 +1,23 @@
 """Shared interface for routing protocols."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable, Generator
+from enum import Enum, auto
+from fractions import Fraction
+
+import simpy
 
 from ..network import Network, Node, Packet
+from ..timing import SimulationEnvironment
+
+
+ControlSender = Callable[[Node, Node | None, int, dict], Generator[simpy.Event, None, bool]]
+
+
+class DiscoveryOutcome(Enum):
+    READY = auto()
+    UNREACHABLE = auto()
+    INTERRUPTED = auto()
 
 
 class Protocol(ABC):
@@ -12,6 +27,16 @@ class Protocol(ABC):
     @abstractmethod
     def next_hop(self, node: Node, pkt: Packet) -> int | None:
         """Return a neighboring node ID, or None if the packet has no route."""
+
+    def prepare_route(
+        self, node: Node, pkt: Packet, env: SimulationEnvironment, send_control: ControlSender,
+    ) -> simpy.Event | None:
+        """Return an event resolving to a DiscoveryOutcome, if discovery is needed."""
+        return None
+
+    def forwarding_hop(self, node: Node, pkt: Packet, now: Fraction) -> int | None:
+        """Choose a data hop after any timed route discovery."""
+        return self.next_hop(node, pkt)
 
     def on_node_death(self, net: Network, node: Node) -> None:
         """Update routing state after a battery is depleted."""
