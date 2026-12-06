@@ -610,6 +610,10 @@ Tasks
 Deliverable: report, slides, reproducible repo.
 Done when: the final checklist in section 13 passes.
 
+### Future extension — Local results dashboard
+
+After the eight sprints, consider a local browser dashboard launched with `make dashboard`. Users could select a protocol, seed, and scenario, then run the existing simulator and view packet delivery ratio, mean delay, mean hop count, time to first node death, and energy use in a table. Show control energy separately and keep the results available as CSV.
+
 ### Risk handling
 
 - **S5 slips:** take time from S6 (fewer trial seeds). Never cut tests from S1 to S3.
