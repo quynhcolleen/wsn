@@ -1,8 +1,14 @@
+import csv
+from hashlib import sha256
+import json
 from math import inf
 from pathlib import Path
+import subprocess
+import sys
 
 import networkx as nx
 import pytest
+import yaml
 from numpy.random import SeedSequence
 
 from src.config import load_config
@@ -42,7 +48,7 @@ def network_with_edges(edges, *, sink, energy, radius_m=25.0):
 
 
 def test_mte_chooses_lower_energy_multihop_over_expensive_direct_link():
-    # Direct link 0 -> 2 at 120 m costs e_tx(4000, 120) + e_rx(4000) ≈ 1278.7 uJ.
+    # Direct link 0 -> 2 at 120 m costs e_tx(4000, 120) + e_rx(4000) = 1478.272 uJ.
     # Two 60 m hops 0 -> 1 -> 2 cost 2 * (e_tx(4000, 60) + e_rx(4000)) = 1088 uJ.
     net = network_with_edges([(0, 2, 120.0), (0, 1, 60.0), (1, 2, 60.0)], sink=2, energy=0.5)
     protocol = MTE()
@@ -266,6 +272,41 @@ def test_aodv_rediscovers_if_a_waiting_packets_route_expires(scenario):
     assert metrics.delivered == 2
     assert metrics.delays_s == pytest.approx([0.017408, 0.033816])
     assert not metrics.drops
+
+
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [
+        ({}, {"rreq_bits": 192, "rrep_bits": 160, "route_timeout_s": 300.0}),
+        (
+            {"rreq_bits": "96", "rrep_bits": "80", "route_timeout_s": "6.25"},
+            {"rreq_bits": 96, "rrep_bits": 80, "route_timeout_s": 6.25},
+        ),
+    ],
+)
+def test_aodv_csv_contains_effective_config(scenario, tmp_path, settings, expected):
+    cfg = dict(scenario, n_nodes=1, area=[1, 1], sink=[0, 0], e0_joule=0.001)
+    if settings:
+        cfg["aodv"] = settings
+    config_path = tmp_path / "scenario.yaml"
+    config_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    output = tmp_path / "result.csv"
+
+    subprocess.run(
+        [sys.executable, "-m", "src.run", "--config", str(config_path),
+         "--protocol", "aodv", "--seed", "7", "--output", str(output)],
+        cwd=Path(__file__).resolve().parents[1], check=True,
+    )
+
+    payload = output.read_bytes()
+    row, = csv.DictReader(payload.decode("utf-8").splitlines())
+    config_json = row["config_json"]
+    recorded = json.loads(config_json)
+    assert recorded["protocol"] == "aodv"
+    assert recorded["aodv"] == expected
+    assert row["seed"] == "7"
+    assert row["run_id"] == sha256(f"7:{config_json}".encode("utf-8")).hexdigest()
+    assert b"\r\n" not in payload
 
 
 def test_only_aodv_incurs_control_energy_and_all_baselines_conserve_energy(scenario):

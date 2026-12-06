@@ -249,7 +249,7 @@ def _write_result(path: Path, row: dict) -> None:
             mode="w", dir=path.parent, encoding="utf-8", newline="", delete=False,
         ) as stream:
             temporary_path = Path(stream.name)
-            writer = csv.DictWriter(stream, fieldnames=list(row))
+            writer = csv.DictWriter(stream, fieldnames=list(row), lineterminator="\n")
             writer.writeheader()
             writer.writerow(row)
         temporary_path.replace(path)
@@ -279,7 +279,16 @@ def main() -> None:
             parser.error(f"Supported protocols: {', '.join(SUPPORTED_PROTOCOLS)}")
         _positive_number("e0_joule", cfg["e0_joule"])
         net, _, _ = build(cfg, SeedSequence(args.seed))
-        simulate(cfg, net, create_protocol(cfg["protocol"]))
+        protocol = create_protocol(cfg["protocol"])
+        simulate(cfg, net, protocol)
+        if isinstance(protocol, AODV):
+            aodv = dict(
+                cfg.get("aodv", {}),
+                rreq_bits=protocol.rreq_bits,
+                rrep_bits=protocol.rrep_bits,
+                route_timeout_s=protocol.route_timeout_s,
+            )
+            cfg = dict(cfg, aodv=aodv)
         _write_result(args.output, _result_row(cfg, args.seed, net))
     except (OSError, RuntimeError, ValueError) as error:
         parser.error(str(error))

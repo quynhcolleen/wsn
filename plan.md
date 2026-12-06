@@ -373,11 +373,11 @@ def forward(env, net, node, pkt, proto):
 | alpha (GEAR-based) | 0 to 1 step 0.1 | best from sweep |
 | Protocol | shortest-hop, MTE, AODV, GEAR-based | all four |
 
-**Run counts.** Full factorial over N, sink, T, E0 is 3 x 2 x 3 x 2 = 36 configs x 4 protocols x 30 seeds = 4320 runs (not planned). **Planned: one-factor-at-a-time around the default**: 1 + 2 + 1 + 2 + 1 = 7 configs x 4 protocols x 30 seeds = **840 runs**. Plus the alpha sweep: 11 levels x 30 seeds = 330 GEAR-based runs on the default scenario.
+**Run counts.** Full factorial over N, sink, T, E0 would require 36 configs x 4 protocols x 30 seeds = 4320 lifetime runs. The planned one-factor-at-a-time design uses 7 configs x 4 protocols x 30 seeds = **840 lifetime runs**. The alpha sweep adds 11 levels x 30 seeds = 330 GEAR-based lifetime runs on the default scenario. Count the shared-window reruns in section 7.4 separately.
 
 ### 7.2 Fairness
 
-Same topology, seed, energy model, stop condition and metric definitions for all protocols. Same tie-break rule. Control energy (RREQ, HELLO) counted in total energy and also reported separately.
+Use the same topology, seed, energy model, tie-break rule, and metric definitions for all protocols. Include control energy in total energy and report it separately.
 
 ### 7.3 Statistics
 
@@ -385,7 +385,9 @@ Same topology, seed, energy model, stop condition and metric definitions for all
 
 ### 7.4 Stop condition and measurement window
 
-Run until FND (optionally until HND). PDR and delay are measured over [0, FND] for all protocols so the window is identical.
+For each Sprint 7 scenario and seed, first run each protocol to its own FND and report those lifetimes separately. Use the earliest FND in the comparison as the common cutoff. Rebuild the same seeded topology for each protocol and rerun through that cutoff to measure PDR and delay over the same interval. Record the common cutoff with those measurements.
+
+Count transmissions finishing at the cutoff and include pending packets in the PDR denominator. Calculate mean delay from delivered packets. Sprint 4 CSVs are single-run snapshots through each protocol's own FND. Report energy per delivered packet using the energy and delivery count from the same run.
 
 ### 7.5 Alpha sweep
 
@@ -409,8 +411,8 @@ On the default scenario sweep alpha 0 to 1 in steps of 0.1, 30 seeds each. Plot 
 
 | Metric | Definition | Notes |
 |---|---|---|
-| PDR | packets received / packets generated, over [0, FND] | All drop reasons count as loss |
-| End-to-end delay | mean (t_receive - t_generate) of delivered packets | Includes queueing, transmit time at every hop |
+| PDR | packets received / packets generated in the measurement window | Includes pending packets in the denominator. See section 7.4 for the cutoff. |
+| End-to-end delay | mean (t_receive - t_generate) of packets delivered in the measurement window | Includes queueing and transmit time at every hop |
 | Total energy | sum (E0 - E_res) over nodes at FND | Split `data` / `ctrl` |
 | Energy per packet | total energy / packets received | Fair when PDR differs |
 | FND | round and seconds when the first node dies | Primary |
@@ -438,7 +440,7 @@ On the default scenario sweep alpha 0 to 1 in steps of 0.1, 30 seeds each. Plot 
 | fnd_round, fnd_s, hnd_round | Lifetime |
 | jain_energy, std_eres | Load balance |
 | drops_hole, drops_ttl, drops_dead, drops_no_route | Drops by reason |
-| config_json | Effective scenario configuration, including the selected protocol |
+| config_json | Effective scenario configuration, including the selected protocol and resolved AODV settings when applicable |
 
 ### 8.3 Sample config
 
@@ -570,7 +572,7 @@ Done when: no unexplained numbers remain (cross-check against section 11 table).
 ### S7 (D13-14): Bulk runs, plots, significance
 
 Tasks
-- Generate scenario files: default plus one-factor-at-a-time (N, sink, T, E0), giving 840 runs; plus the alpha sweep (11 x 30 GEAR-based runs).
+- Generate the default and one-factor-at-a-time scenarios (N, sink, T, E0) for 840 lifetime runs and the alpha sweep for 330 GEAR-based lifetime runs. Collect PDR and delay with the shared cutoff from section 7.4.
 - Run with `multiprocessing.Pool`; write one CSV row per run so an interrupted batch can resume.
 - `plots.py`: bar charts with 95% CI for PDR, delay, energy per packet and FND versus N and T; alpha-sweep curves; residual-energy heat map.
 - Paired test per seed: GEAR-based vs best baseline on FND (Wilcoxon if skewed).

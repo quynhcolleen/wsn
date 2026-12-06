@@ -12,7 +12,7 @@
 - [ ] **Sprint 4 (ngày 7–8) — MTE và AODV rút gọn.** Cài đặt và kiểm thử hai giao thức, ghi riêng năng lượng điều khiển của AODV và so sánh ba phương pháp đối chứng trên cùng mạng.
 - [ ] **Sprint 5 (ngày 9–10) — Định tuyến dựa trên GEAR.** Chọn nút chuyển tiếp theo khoảng cách và năng lượng còn lại, xử lý đường cụt, ngăn vòng lặp và ghi lý do mất gói.
 - [ ] **Sprint 6 (ngày 11–12) — HELLO và hiệu chỉnh.** Trao đổi thông tin năng lượng qua gói HELLO, chạy thử bốn giao thức, khảo sát sơ bộ α và chốt tham số.
-- [ ] **Sprint 7 (ngày 13–14) — Thực nghiệm và phân tích.** Chạy 840 lượt chính và 330 lượt khảo sát α, xuất CSV, vẽ biểu đồ và kiểm định trên các cặp lượt chạy cùng seed.
+- [ ] **Sprint 7 (ngày 13–14) — Thực nghiệm và phân tích.** Chạy 840 lượt đo tuổi thọ và 330 lượt khảo sát α. Đo PDR và độ trễ trên cùng khoảng thời gian, xuất CSV, vẽ biểu đồ và kiểm định theo cặp cùng seed.
 - [ ] **Sprint 8 (ngày 15–16) — Báo cáo và bảo vệ.** Viết báo cáo, làm slide, luyện trả lời câu hỏi và xác nhận có thể tái lập toàn bộ kết quả bằng một lệnh.
 
 ### Tiêu chí hoàn thành dự án
