@@ -256,6 +256,7 @@ def next_hop(i, pkt):
 - `e_est[j]` is learned from periodic HELLO broadcasts (every H rounds), so it can be up to H rounds stale. HELLO energy is counted in `ctrl`. (Sprint 5 may use instantaneous `e_res` first; HELLO comes in Sprint 6.)
 - Loop protection: `pkt.visited` plus `pkt.ttl`.
 - Parameters: `alpha`, `theta`, `PENALTY`, `H`, `TTL`.
+
 **Implementation notes (Sprint 5).** `gear_lite.py` refines the sketch above in three ways:
 - The sink has unlimited energy, so its energy fraction counts as 1 instead of producing an infinite cost term.
 - If no forward neighbor is above `theta`, the node first uses weaker forward neighbors and only then detours to any unvisited live neighbor (raising `h[i]` by `PENALTY`). Detouring straight away caused many TTL and hole drops at low alpha.
