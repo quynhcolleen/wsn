@@ -45,3 +45,36 @@ def route(proto, net, src, ttl=20):
         pkt.visited.add(nxt)
         node = net.nodes[nxt]
     return pkt.path, None
+
+def test_alpha_one_is_greedy_toward_sink():
+    pos = {r * 4 + c: (20.0 * c, 20.0 * r + 20.0) for r in range(4) for c in range(4)}
+    pos[16] = (0.0, 0.0)
+    net = make_net(pos, 16)
+    proto = GearLite(alpha=1.0, energy_threshold=0.0, penalty=0.0)
+    proto.setup(net)
+    path, reason = route(proto, net, 15)
+    assert reason is None and path[-1] == 16
+    assert all(proto.d_sink[b] < proto.d_sink[a] for a, b in zip(path, path[1:]))
+
+
+def test_low_energy_relay_is_avoided():
+    pos = {0: (40.0, 0.0), 1: (20.0, 5.0), 2: (20.0, -5.0), 3: (0.0, 0.0)}
+    net = make_net(pos, 3)
+    net.nodes[1].e_res = 0.05                       # below theta * E0
+    proto = GearLite(alpha=0.5, energy_threshold=0.2, penalty=0.2)
+    proto.setup(net)
+    assert route(proto, net, 0)[0] == [0, 2, 3]
+
+
+def test_dead_end_drops_as_hole_then_next_packet_escapes():
+    # 1 is the greedy choice from 0 but has no other neighbor; 2-3-5 is the detour
+    pos = {0: (40.0, 0.0), 1: (30.0, 8.0), 2: (40.0, -22.0),
+           3: (20.0, -22.0), 5: (10.0, -15.0), 4: (0.0, 0.0)}
+    net = make_net(pos, 4)
+    proto = GearLite(alpha=1.0, energy_threshold=0.0, penalty=0.2)
+    proto.setup(net)
+    assert route(proto, net, 0) == ([0, 1], "hole")
+    assert proto.learned[1] == inf
+    path, reason = route(proto, net, 0)
+    assert reason is None and path == [0, 2, 3, 5, 4]
+    assert len(path) == len(set(path))
