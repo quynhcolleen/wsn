@@ -28,3 +28,11 @@ class GearLite(Protocol):
         sink = net.nodes[net.sink_id].position
         self.d_sink = {i: dist(node.position, sink) for i, node in net.nodes.items()}
         self.learned = {i: 0.0 for i in net.nodes}
+    def _energy_fraction(self, j: int) -> float:
+        e_res = self.network.nodes[j].e_res
+        return 1.0 if not isfinite(e_res) else e_res / self.e0
+
+    def _cost(self, i: int, j: int) -> float:
+        return (self.alpha * self.d_sink[j] / self.d_sink[i]
+                + (1 - self.alpha) * (1 - self._energy_fraction(j))
+                + self.learned[j])
