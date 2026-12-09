@@ -15,3 +15,16 @@ class GearLite(Protocol):
         self._overrides = {"alpha": alpha, "energy_threshold": energy_threshold, "penalty": penalty}
         self._override_e0 = e0
         self.learned: dict[int, float] = {}
+
+    def setup(self, net: Network) -> None:
+        self.network = net
+        cfg = net.config or {}
+        gear = cfg.get("gear_lite", {})
+        for key, default in DEFAULTS.items():
+            value = self._overrides[key]
+            setattr(self, key, float(value if value is not None else 
+    gear.get(key, default)))
+        self.e0 = float(self._override_e0 if self._override_e0 is not None else cfg.get("e0_joule", 0.5))
+        sink = net.nodes[net.sink_id].position
+        self.d_sink = {i: dist(node.position, sink) for i, node in net.nodes.items()}
+        self.learned = {i: 0.0 for i in net.nodes}
