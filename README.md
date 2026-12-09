@@ -4,13 +4,13 @@
 
 ## Kế hoạch và tiến độ
 
-**Đã hoàn thành 4/8 sprint. Tiếp theo là Sprint 5.** [Kế hoạch chi tiết theo sprint](plan.md#9-sprint-plan-d1-to-d16)
+**Đã hoàn thành 5/8 sprint. Tiếp theo là Sprint 6.** [Kế hoạch chi tiết theo sprint](plan.md#9-sprint-plan-d1-to-d16)
 
 - [x] **Sprint 1 (ngày 1–2) — Mô hình năng lượng và cấu hình.** Thiết lập môi trường, cài đặt mô hình năng lượng vô tuyến và bộ đọc cấu hình YAML, chạy kiểm thử và in bảng năng lượng phát theo khoảng cách.
 - [x] **Sprint 2 (ngày 3–4) — Sinh cấu trúc mạng.** Tạo mạng liên thông có thể tái lập theo seed, kiểm thử 100 mạng ở mỗi quy mô 50, 100 và 200 nút, rồi vẽ một mạng mẫu.
 - [x] **Sprint 3 (ngày 5–6) — Mô phỏng và định tuyến ít chặng nhất.** Xây dựng bộ mô phỏng SimPy, ghi nhận chỉ số và năng lượng, kiểm tra đường đi và xuất CSV cho một lượt chạy 100 nút. [Lệnh tái lập và kết quả](plan.md#s3-d5-6-engine-and-shortest-hop)
 - [x] **Sprint 4 (ngày 7–8) — MTE và AODV rút gọn.** Cài đặt và kiểm thử hai giao thức, ghi riêng năng lượng điều khiển của AODV và so sánh ba phương pháp đối chứng trên cùng mạng. [Lệnh tái lập và kết quả](plan.md#s4-d7-8-mte-and-aodv)
-- [ ] **Sprint 5 (ngày 9–10) — Định tuyến dựa trên GEAR.** Chọn nút chuyển tiếp theo khoảng cách và năng lượng còn lại, xử lý đường cụt, ngăn vòng lặp và ghi lý do mất gói.
+- [x] **Sprint 5 (ngày 9–10) — Định tuyến dựa trên GEAR.** Chọn nút chuyển tiếp theo khoảng cách và năng lượng còn lại, xử lý đường cụt, ngăn vòng lặp và ghi lý do mất gói. [Lệnh tái lập và kết quả](plan.md#s5-d9-10-gear-based-core-highest-risk)
 - [ ] **Sprint 6 (ngày 11–12) — HELLO và hiệu chỉnh.** Trao đổi thông tin năng lượng qua gói HELLO, chạy thử bốn giao thức, khảo sát sơ bộ α và chốt tham số.
 - [ ] **Sprint 7 (ngày 13–14) — Thực nghiệm và phân tích.** Chạy 840 lượt đo tuổi thọ và 330 lượt khảo sát α. Đo PDR và độ trễ trên cùng khoảng thời gian, xuất CSV, vẽ biểu đồ và kiểm định theo cặp cùng seed.
 - [ ] **Sprint 8 (ngày 15–16) — Báo cáo và bảo vệ.** Viết báo cáo, làm slide, luyện trả lời câu hỏi và xác nhận có thể tái lập toàn bộ kết quả bằng một lệnh.
@@ -54,6 +54,8 @@ Trên Windows PowerShell, dùng `py -3 -m src.bootstrap` nếu Python được g
 
 Lệnh tự tạo hoặc dùng lại `.venv`, cài thư viện, chạy `pip check` và `pytest`, rồi xuất kết quả mô phỏng 100 nút với seed 7 vào `results/sprint3_demo.csv`.
 
+Dùng `python -m src.bootstrap --setup-only` để chỉ chuẩn bị môi trường, hoặc `python -m src.bootstrap --check-only` để kiểm tra môi trường và chạy test mà không xuất CSV mẫu.
+
 Trên Linux, macOS hoặc WSL, dùng Bash và GNU Make để mở phiên làm việc tương tác với môi trường ảo đã kích hoạt.
 
 ```sh
@@ -71,10 +73,15 @@ Gõ `exit` để quay lại shell ban đầu.
 | `make check` | Chuẩn bị môi trường, kiểm tra các gói phụ thuộc bằng `pip check` và chạy toàn bộ kiểm thử bằng `pytest`. |
 | `make help` hoặc `make` | Hiển thị danh sách lệnh và mô tả ngắn cho từng lệnh. |
 
-Để chọn phiên bản Python khi tạo môi trường ảo lần đầu, dùng `make setup PYTHON=python3.11`.
+Để chọn phiên bản Python khi tạo môi trường ảo lần đầu, dùng `make setup PYTHON=python3.11` hoặc chạy `python3.11 -m src.bootstrap` trực tiếp. Trên Windows, dùng `py -3.11 -m src.bootstrap`.
+
+### Khắc phục lỗi thiết lập
+
+- **Thiếu `venv` hoặc `ensurepip`.** Trên Ubuntu hoặc Debian, cài `python3-venv` hoặc gói tương ứng với phiên bản Python đang dùng.
+- **Môi trường ảo bị lỗi hoặc cần đổi phiên bản Python.** Đổi tên `.venv`, rồi chạy lại lệnh thiết lập bằng phiên bản Python mong muốn.
+- **Cài thư viện thất bại.** Kiểm tra lỗi đầu tiên do pip báo và kết nối đến kho gói. Nếu cài ngoại tuyến, đặt `PIP_NO_INDEX=1` và trỏ `PIP_FIND_LINKS` đến thư mục chứa các tệp wheel trước khi chạy lại.
 
 ## Tài liệu
 
 - [Đặc tả mô phỏng và kế hoạch thực hiện](plan.md)
-- [Hướng dẫn thiết lập môi trường](docs/superpowers/plans/2026-11-29-environment-setup.md)
 - [Hướng dẫn đóng góp](AGENTS.md)

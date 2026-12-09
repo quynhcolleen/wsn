@@ -2,7 +2,7 @@
 
 Self-contained project plan. It carries the full context, locked decisions, models, protocol specs, architecture, experiment design, metrics, and an 8-sprint schedule, so it can be handed to a person or a coding agent with no other document.
 
-- Status: Sprints 1 to 4 complete. Sprint 5 is next.
+- Status: Sprints 1 to 5 complete. Sprint 6 is next.
 - Timeline: 8 sprints x 2 days = D1 to D16 (about 2.3 weeks)
 - Report language: Vietnamese. Code, comments, identifiers and this plan: English.
 
@@ -256,6 +256,11 @@ def next_hop(i, pkt):
 - `e_est[j]` is learned from periodic HELLO broadcasts (every H rounds), so it can be up to H rounds stale. HELLO energy is counted in `ctrl`. (Sprint 5 may use instantaneous `e_res` first; HELLO comes in Sprint 6.)
 - Loop protection: `pkt.visited` plus `pkt.ttl`.
 - Parameters: `alpha`, `theta`, `PENALTY`, `H`, `TTL`.
+
+**Implementation notes (Sprint 5).** `gear_lite.py` refines the sketch above in three ways:
+- The sink has unlimited energy, so its energy fraction counts as 1 instead of producing an infinite cost term.
+- If no forward neighbor is above `theta`, the node first uses weaker forward neighbors and only then detours to any unvisited live neighbor (raising `h[i]` by `PENALTY`). Detouring straight away caused many TTL and hole drops at low alpha.
+- A node with no usable neighbor sets `h[i] = inf`, so later packets never pick it as a forward hop, and the packet is dropped with reason `hole`. A finite penalty alone cannot steer packets away when the dead end is the only forward candidate.
 
 ### 5.5 Comparison
 
@@ -574,6 +579,23 @@ Tasks
 
 Deliverable: GEAR-based runs a full scenario.
 Done when: no loops and every dropped packet has a recorded reason.
+
+**Five-seed results.** 100 nodes, centered sink, 25 m range, 5 s interval, 0.5 J per sensor, alpha = 0.5, instantaneous residual energy (HELLO comes in Sprint 6). Each run stops at that protocol's own first node death.
+
+| Seed | Shortest-hop FND (rounds) | MTE FND (rounds) | GEAR-based FND (rounds) |
+|---|---:|---:|---:|
+| 0 | 62.0 | 78.0 | 191.0 |
+| 1 | 77.0 | 125.0 | 247.1 |
+| 2 | 68.0 | 97.0 | 191.0 |
+| 3 | 69.0 | 80.0 | 141.0 |
+| 4 | 73.0 | 78.0 | 147.0 |
+| Mean | 69.8 | 91.6 | 183.4 |
+
+GEAR-based averaged 2.91 hops and 1.0 mJ per delivery against 2.25 hops and 0.7 mJ for MTE, with a Jain energy index of 0.63 against 0.33. It spends more energy per packet but spreads relay load, which delays the first death. No run recorded `no_route` drops. All 82 tests pass.
+
+```sh
+for s in 0 1 2 3 4; do for p in shortest_hop mte gear_lite; do python -m src.run --config configs/base.yaml --protocol $p --seed $s --output results/sprint5_${p}_seed$s.csv; done; done
+```
 
 ### S6 (D11-12): HELLO, trial runs, tune and freeze
 

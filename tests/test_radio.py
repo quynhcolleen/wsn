@@ -26,7 +26,6 @@ def test_transmission_energy_increases_with_distance():
 
 
 def test_coefficient_overrides_move_the_crossover():
-    # Với ngưỡng chuyển mô hình 10 m, truyền ở 20 m dùng mô hình lan truyền đa đường.
     assert d0(eps_fs=1e-10, eps_mp=1e-12) == pytest.approx(10)
     assert e_tx(1000, 20, e_elec=1e-8, eps_fs=1e-10, eps_mp=1e-12) == pytest.approx(170e-6)
     assert e_rx(1000, e_elec=1e-8) == pytest.approx(10e-6)

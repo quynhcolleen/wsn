@@ -24,9 +24,10 @@ from .protocols.aodv import AODV
 from .protocols.base import DiscoveryOutcome, Protocol
 from .protocols.mte import MTE
 from .protocols.shortest_hop import ShortestHop
+from .protocols.gear_lite import GearLite
 from .timing import RECORD_OUTCOME, START_WORK, ScheduledEvent, SimulationEnvironment
 
-SUPPORTED_PROTOCOLS = ("shortest_hop", "mte", "aodv")
+SUPPORTED_PROTOCOLS = ("shortest_hop", "mte", "aodv", "gear_lite")
 
 
 def _positive_number(name: str, value: object) -> None:
@@ -41,6 +42,8 @@ def create_protocol(name: str) -> Protocol:
         return MTE()
     if name == "aodv":
         return AODV()
+    if name == "gear_lite":
+        return GearLite()
     raise ValueError(f"Unsupported protocol: {name}")
 
 
@@ -66,7 +69,6 @@ def simulate(
 
     env = SimulationEnvironment()
     metrics = net.metrics
-    # Use the configured decimal values for event ordering and cutoff comparisons.
     round_interval = Fraction(str(interval))
     radio_bitrate = Fraction(str(bitrate))
     data_airtime = bits / radio_bitrate
@@ -113,7 +115,7 @@ def simulate(
         if at_cutoff():
             return None
         if next_id is None or next_id in pkt.visited:
-            metrics.on_drop("no_route")
+            metrics.on_drop(pkt.drop_reason or "no_route")
             return None
         receiver = net.nodes[next_id]
         if not receiver.alive:
@@ -138,7 +140,6 @@ def simulate(
                 yield request
                 if at_cutoff():
                     return
-                # Preserve normal scheduling order without queuing rejected sends.
                 completion_order = env.reserve_order()
                 yield ScheduledEvent(env, START_WORK)
                 if at_cutoff():
@@ -169,7 +170,6 @@ def simulate(
             outcome.callbacks.append(partial(record_outcome, receiver, pkt))
             if receiver.id == net.sink_id or not receiver.alive or pkt.ttl == 0:
                 return
-            # Reserve the next radio in arrival order before outcomes are recorded.
             node = receiver
 
     def start_round(packets: list[tuple[Node, Packet]], _event: simpy.Event) -> None:
@@ -191,14 +191,12 @@ def simulate(
                 return
             now = float(env.now)
             packets = [(node, Packet(node.id, now, bits, ttl)) for node in sensors if node.alive]
-            # Count the round before its send gates and after due completions.
             start = ScheduledEvent(env, START_WORK)
             start.callbacks.append(partial(start_round, packets))
             for node, pkt in packets:
                 env.process(forward(node, pkt))
 
     env.process(generate_rounds())
-    # Drain the cutoff timestamp so every due hop can finish and record its outcome.
     deadline = time_limit
     while (next_time := env.peek()) < inf and next_time <= deadline:
         env.step()
@@ -224,7 +222,7 @@ def _result_row(cfg: dict, seed: int, net: Network) -> dict:
         "T": interval,
         "e0": cfg["e0_joule"],
         "radius": cfg["radius_m"],
-        "alpha": None,
+        "alpha": cfg["gear_lite"]["alpha"] if cfg["protocol"] == "gear_lite" else None,
         "pdr": metrics.pdr,
         "delay_mean_s": metrics.delay_mean_s,
         "hops_mean": metrics.hops_mean,
@@ -272,9 +270,7 @@ def main() -> None:
 
     started = perf_counter()
     try:
-        cfg = load_config(args.config)
-        if args.protocol is not None:
-            cfg["protocol"] = args.protocol
+        cfg = load_config(args.config, protocol_override=args.protocol)
         if cfg["protocol"] not in SUPPORTED_PROTOCOLS:
             parser.error(f"Supported protocols: {', '.join(SUPPORTED_PROTOCOLS)}")
         _positive_number("e0_joule", cfg["e0_joule"])

@@ -15,8 +15,8 @@ from ..radio import E_ELEC, EPS_FS, EPS_MP
 from ..timing import RECORD_OUTCOME, ScheduledEvent, SimulationEnvironment
 from .base import ControlSender, DiscoveryOutcome, Protocol
 
-DEFAULT_RREQ_BITS = 192   # 24 bytes (RFC 3561)
-DEFAULT_RREP_BITS = 160   # 20 bytes (RFC 3561)
+DEFAULT_RREQ_BITS = 192
+DEFAULT_RREP_BITS = 160
 DEFAULT_ROUTE_TIMEOUT_S = 300.0
 
 

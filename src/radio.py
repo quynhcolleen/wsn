@@ -9,9 +9,9 @@ from pathlib import Path
 from .config import load_config
 
 
-E_ELEC = 5e-8      # J/bit
-EPS_FS = 1e-11     # J/(bit m²)
-EPS_MP = 1.3e-15   # J/(bit m⁴)
+E_ELEC = 5e-8
+EPS_FS = 1e-11
+EPS_MP = 1.3e-15
 
 
 def d0(*, eps_fs: float = EPS_FS, eps_mp: float = EPS_MP) -> float:

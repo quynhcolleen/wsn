@@ -22,7 +22,6 @@ class SimulationEnvironment(simpy.Environment):
     def schedule(self, event, priority=simpy.events.NORMAL, delay=0, *, order=None):
         if order is None:
             order = self.reserve_order()
-        # SimPy compares priorities within a timestamp. Keep the phase first.
         super().schedule(event, priority=(priority, order), delay=delay)
 
 
