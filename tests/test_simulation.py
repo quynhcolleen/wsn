@@ -49,7 +49,6 @@ def test_chain_routes_and_energy_match_hand_calculation(scenario):
     assert all(len(path) == len(set(path)) for path in metrics.paths.values())
     assert metrics.hops_mean == 2.5
     assert max(metrics.delays_s) == pytest.approx(0.064)
-    # Four source packets use 10 transmissions and six non-sink receptions.
     assert metrics.energy_j == {"data": pytest.approx(10 * 225e-6 + 6 * 200e-6), "ctrl": 0}
     assert metrics.total_energy_j == pytest.approx(sum(0.5 - net.nodes[i].e_res for i in range(4)))
     assert net.nodes[4].e_res == inf
@@ -124,7 +123,6 @@ def test_sender_death_at_sink_preserves_simultaneous_completions(scenario, sourc
 def test_receiver_death_cuts_route_and_keeps_completed_hop_energy(scenario, source_order):
     net = network_with_edges([(0, 1, 25), (1, 2, 25)], sink=2, energy=0.5)
     net.nodes = {node_id: net.nodes[node_id] for node_id in (*source_order, 2)}
-    # Either debit alone leaves the relay alive. The two together exhaust it.
     net.nodes[1].e_res = 300e-6
     protocol = ShortestHop()
 
@@ -159,7 +157,6 @@ def test_packet_at_live_relay_remains_pending_at_first_death(scenario):
     assert metrics.generated == 3
     assert metrics.pdr == pytest.approx(2 / 3)
     assert not metrics.drops
-    # Three sends and one non-sink reception. No second hop from the relay.
     assert metrics.total_energy_j == pytest.approx(750e-6)
 
 

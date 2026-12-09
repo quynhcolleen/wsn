@@ -5,7 +5,7 @@ This project compares shortest-hop, MTE, simplified AODV, and GEAR-based routing
 ## Development workflow
 
 - For interactive work, run `make up` to open Bash with the project environment active. Type `exit` to return to the calling shell.
-- Run `make check` from the repository root to prepare the Python environment, check dependency consistency, and run pytest. Use `make help` to list targets. See the [environment setup guide](docs/superpowers/plans/2026-11-29-environment-setup.md) for prerequisites and troubleshooting.
+- Run `make check` from the repository root to prepare the Python environment, check dependency consistency, and run pytest. Use `make help` to list targets. See the README for [prerequisites](README.md#bắt-đầu) and [troubleshooting](README.md#khắc-phục-lỗi-thiết-lập).
 - Follow the module layout and shared protocol interface in section 6. Write code, comments, and identifiers in English. Write the assignment report in Vietnamese.
 
 ## Simulation and experiment rules

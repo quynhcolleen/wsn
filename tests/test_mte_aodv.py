@@ -48,8 +48,6 @@ def network_with_edges(edges, *, sink, energy, radius_m=25.0):
 
 
 def test_mte_chooses_lower_energy_multihop_over_expensive_direct_link():
-    # Direct link 0 -> 2 at 120 m costs e_tx(4000, 120) + e_rx(4000) = 1478.272 uJ.
-    # Two 60 m hops 0 -> 1 -> 2 cost 2 * (e_tx(4000, 60) + e_rx(4000)) = 1088 uJ.
     net = network_with_edges([(0, 2, 120.0), (0, 1, 60.0), (1, 2, 60.0)], sink=2, energy=0.5)
     protocol = MTE()
     protocol.setup(net)
@@ -60,7 +58,6 @@ def test_mte_chooses_lower_energy_multihop_over_expensive_direct_link():
 
 @pytest.mark.parametrize(("distance_to_one", "expected"), [(20.0, 2), (10.0, 1)])
 def test_mte_ties_use_distance_then_id(distance_to_one, expected):
-    # Path 0 -> 2 -> 3 has hop lengths (10, 20), total energy identical to (20, 10).
     net = network_with_edges(
         [(0, 1, distance_to_one), (0, 2, 10.0), (1, 3, 30.0 - distance_to_one), (2, 3, 20.0)],
         sink=3,
@@ -84,7 +81,6 @@ def test_mte_reroutes_after_node_death():
 
 
 def test_aodv_rreq_broadcasts_match_reachable_sensors_and_ctrl_energy():
-    # Connected diamond: sensors {0, 1, 2}, sink = 3. Node 4 is isolated.
     graph = nx.Graph()
     graph.add_nodes_from(range(5))
     graph.add_weighted_edges_from([(0, 1, 20.0), (0, 2, 25.0), (1, 3, 20.0), (2, 3, 25.0)], weight="d")
@@ -96,14 +92,10 @@ def test_aodv_rreq_broadcasts_match_reachable_sensors_and_ctrl_energy():
     nxt = protocol.next_hop(net.nodes[0], Packet(0, 0, 4000, 20))
 
     assert nxt == 1
-    assert protocol.rreq_broadcasts == 3  # Only reachable sensors {0, 1, 2} broadcast RREQ once
+    assert protocol.rreq_broadcasts == 3
     assert 0 in protocol.routes
     assert protocol.routes[0].path == (0, 1, 3)
 
-    # Hand-calculated control energy:
-    # RREQ (192 bits): node 0 tx + rx(1, 2); node 1 tx + rx(0, 3[free]); node 2 tx + rx(0, 3[free])
-    # = 3 * e_tx(192, 25) + 4 * e_rx(192)
-    # RREP (160 bits) along 3 -> 1 -> 0: 3->1 (0 tx + 1 rx) + 1->0 (1 tx + 1 rx)
     expected_ctrl = (
         3 * e_tx(192, 25.0)
         + 4 * e_rx(192)
@@ -148,7 +140,6 @@ def test_aodv_charges_discovery_airtime_and_reuses_cache_until_expiry(scenario):
 def test_aodv_prefers_the_first_arrival_over_the_nearer_busy_relay(scenario):
     edges = [(0, 1, 10), (0, 2, 20), (1, 3, 15), (2, 3, 20), (1, 4, 20)]
     net = network_with_edges(edges, sink=3, energy=0.5)
-    # Node 4 sends first. Its request is ahead of node 0's on relay 1's radio.
     net.nodes = {node_id: net.nodes[node_id] for node_id in (4, 0, 1, 2, 3)}
     protocol = AODV()
 
@@ -175,8 +166,6 @@ def test_aodv_reply_waits_behind_data_on_the_relay_radio(scenario):
 
     metrics = simulate(scenario, net, protocol, until_s=5.1)
 
-    # The relay's own data finishes at 17.536 ms. Its 0.640 ms reply
-    # to node 0 follows, then node 0's data needs two 16 ms hops.
     assert metrics.delays_s == pytest.approx([0.017536, 0.050176])
     assert metrics.paths == {1: [1, 2], 0: [0, 1, 2]}
 
@@ -188,8 +177,6 @@ def test_aodv_stops_at_first_death_during_rreq(scenario):
 
     metrics = simulate(scenario, net, protocol)
 
-    # Both sources broadcast first. The remaining 10 uJ at node 0 and the
-    # TX and RX at node 1 are the only debits at the cutoff.
     assert metrics.fnd_s == 5.000768
     assert metrics.energy_j == {"data": 0.0, "ctrl": pytest.approx(30.4e-6)}
     assert protocol.rreq_broadcasts == 2
@@ -207,7 +194,6 @@ def test_aodv_completes_rreq_if_another_broadcast_kills_its_sender(scenario, ord
 
     metrics = simulate(scenario, net, protocol)
 
-    # Node 1 depletes its remaining battery. Both live neighbors pay TX and RX.
     assert protocol.rreq_broadcasts == 3
     assert metrics.fnd_s == 5.000768
     assert metrics.energy_j == {"data": 0.0, "ctrl": pytest.approx(45.8e-6)}

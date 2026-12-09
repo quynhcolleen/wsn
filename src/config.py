@@ -27,8 +27,8 @@ def _is_number(value):
     return type(value) in (int, float) and isfinite(value)
 
 
-def load_config(path: str | Path) -> dict:
-    """Đọc cấu hình và báo các trường không hợp lệ theo đường dẫn khóa YAML."""
+def load_config(path: str | Path, *, protocol_override: str | None = None) -> dict:
+    """Load the scenario and validate the settings for the selected protocol."""
     path = Path(path)
     with path.open(encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
@@ -43,6 +43,8 @@ def load_config(path: str | Path) -> dict:
         if not _is_number(radio[key]) or radio[key] <= 0:
             raise ValueError(f"{path}: radio.{key} must be a finite, positive number")
 
+    if protocol_override is not None:
+        config["protocol"] = protocol_override
     if config["protocol"] == "gear_lite":
         _require_fields(config, ("gear_lite",), path)
         gear = config["gear_lite"]

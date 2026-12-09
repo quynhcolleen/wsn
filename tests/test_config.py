@@ -1,4 +1,8 @@
+import csv
+import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 import yaml
@@ -7,7 +11,8 @@ from src.config import load_config
 from src.radio import e_tx
 
 
-BASE_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "base.yaml"
+ROOT = Path(__file__).resolve().parents[1]
+BASE_CONFIG = ROOT / "configs" / "base.yaml"
 
 
 @pytest.fixture
@@ -54,3 +59,66 @@ def test_baseline_can_use_custom_radio_without_gear_settings(tmp_path, scenario)
     path.write_text(yaml.safe_dump(scenario), encoding="utf-8")
     config = load_config(path)
     assert e_tx(config["packet_bits"], 30, **config["radio"]) == pytest.approx(436e-6)
+
+
+def _run_with_protocol(tmp_path, scenario, protocol):
+    config_path = tmp_path / "scenario.yaml"
+    config = dict(scenario, n_nodes=1, area=[1, 1], sink=[0, 0], e0_joule=0.0001)
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    output = tmp_path / "result.csv"
+    result = subprocess.run(
+        [sys.executable, "-m", "src.run", "--config", str(config_path),
+         "--protocol", protocol, "--seed", "7", "--output", str(output)],
+        cwd=ROOT, capture_output=True, text=True, timeout=15,
+    )
+    return result, config_path, output
+
+
+@pytest.mark.parametrize(
+    ("field", "alpha"),
+    [
+        pytest.param("gear_lite", None, id="missing-section"),
+        pytest.param("gear_lite.alpha", 2.0, id="above-one"),
+        pytest.param("gear_lite.alpha", -0.01, id="below-zero"),
+        pytest.param("gear_lite.alpha", float("nan"), id="nan"),
+        pytest.param("gear_lite.alpha", "0.5", id="string"),
+    ],
+)
+def test_gear_override_rejects_invalid_config(tmp_path, scenario, field, alpha):
+    scenario["protocol"] = "shortest_hop"
+    if field == "gear_lite":
+        del scenario["gear_lite"]
+    else:
+        scenario["gear_lite"]["alpha"] = alpha
+
+    result, config_path, output = _run_with_protocol(tmp_path, scenario, "gear_lite")
+
+    assert result.returncode == 2, result.stderr
+    assert str(config_path) in result.stderr
+    assert field in result.stderr
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("alpha", [0, 0.35, 1])
+def test_gear_override_exports_validated_alpha(tmp_path, scenario, alpha):
+    scenario["protocol"] = "shortest_hop"
+    scenario["gear_lite"]["alpha"] = alpha
+
+    result, _, output = _run_with_protocol(tmp_path, scenario, "gear_lite")
+
+    assert result.returncode == 0, result.stderr
+    row, = csv.DictReader(output.read_text(encoding="utf-8").splitlines())
+    recorded = json.loads(row["config_json"])
+    assert row["protocol"] == recorded["protocol"] == "gear_lite"
+    assert float(row["alpha"]) == recorded["gear_lite"]["alpha"] == alpha
+
+
+def test_baseline_override_does_not_require_gear_settings(tmp_path, scenario):
+    del scenario["gear_lite"]
+
+    result, _, output = _run_with_protocol(tmp_path, scenario, "shortest_hop")
+
+    assert result.returncode == 0, result.stderr
+    row, = csv.DictReader(output.read_text(encoding="utf-8").splitlines())
+    assert row["protocol"] == "shortest_hop"
+    assert row["alpha"] == ""

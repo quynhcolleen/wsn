@@ -33,7 +33,9 @@ class GearLite(Protocol):
         return 1.0 if not isfinite(e_res) else e_res / self.e0
 
     def _cost(self, i: int, j: int) -> float:
-        return (self.alpha * self.d_sink[j] / self.d_sink[i]
+        distance_to_sink = self.d_sink[i]
+        distance_cost = self.alpha * self.d_sink[j] / distance_to_sink if distance_to_sink else 0.0
+        return (distance_cost
                 + (1 - self.alpha) * (1 - self._energy_fraction(j))
                 + self.learned[j])
 
@@ -44,6 +46,8 @@ class GearLite(Protocol):
             return None
         usable = [j for j in node.neighbors
                   if (net.nodes[j].alive or j == net.sink_id) and j not in pkt.visited]
+        if self.d_sink[i] == 0.0 and net.sink_id in usable:
+            return net.sink_id
         closer = [j for j in usable
                   if self.d_sink[j] < self.d_sink[i] and self.learned[j] < inf]
         strong = [j for j in closer if self._energy_fraction(j) >= self.energy_threshold]

@@ -44,7 +44,6 @@ def _prepare_environment() -> Path:
     marker = VENV / ".requirements-installed"
     pending = VENV / ".requirements-installing"
     if pending.exists() or not marker.exists() or marker.read_text(encoding="ascii").strip() != digest:
-        # A failed install may have changed packages even if the old digest still matches.
         pending.touch()
         print("Installing requirements", flush=True)
         _run(python, "-m", "pip", "install", "-r", REQUIREMENTS)
