@@ -78,3 +78,12 @@ def test_dead_end_drops_as_hole_then_next_packet_escapes():
     path, reason = route(proto, net, 0)
     assert reason is None and path == [0, 2, 3, 5, 4]
     assert len(path) == len(set(path))
+
+def test_full_run_explains_every_drop_and_conserves_energy(scenario):
+    cfg = dict(scenario, protocol="gear_lite")
+    net, _, _ = build(cfg, SeedSequence(7))
+    metrics = simulate(cfg, net, GearLite())
+    assert metrics.fnd_s is not None
+    assert metrics.drops["no_route"] == 0
+    spent = sum(cfg["e0_joule"] - n.e_res for n in net.nodes.values() if n.id != net.sink_id)
+    assert spent == pytest.approx(metrics.total_energy_j)
