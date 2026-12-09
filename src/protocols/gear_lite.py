@@ -36,3 +36,24 @@ class GearLite(Protocol):
         return (self.alpha * self.d_sink[j] / self.d_sink[i]
                 + (1 - self.alpha) * (1 - self._energy_fraction(j))
                 + self.learned[j])
+
+    def next_hop(self, node: Node, pkt: Packet) -> int | None:
+        net = self.network
+        i = node.id
+        if not node.alive or i == net.sink_id:
+            return None
+        usable = [j for j in node.neighbors
+                  if (net.nodes[j].alive or j == net.sink_id) and j not in pkt.visited]
+        closer = [j for j in usable
+                  if self.d_sink[j] < self.d_sink[i] and self.learned[j] < inf]
+        strong = [j for j in closer if self._energy_fraction(j) >= self.energy_threshold]
+        candidates = strong or closer
+        if not candidates:
+            candidates = usable
+            self.learned[i] += self.penalty
+        if not candidates:
+            self.learned[i] = inf
+            pkt.drop_reason = "hole"
+            return None
+        d = net.graph[i]
+        return min(candidates, key=lambda j: (self._cost(i, j), d[j]["d"], j))
