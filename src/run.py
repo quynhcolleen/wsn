@@ -113,7 +113,7 @@ def simulate(
         if at_cutoff():
             return None
         if next_id is None or next_id in pkt.visited:
-            metrics.on_drop("no_route")
+            metrics.on_drop(pkt.drop_reason or "no_route")
             return None
         receiver = net.nodes[next_id]
         if not receiver.alive:
