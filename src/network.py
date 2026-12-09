@@ -35,6 +35,7 @@ class Packet:
     ttl: int
     path: list[int] = field(init=False)
     visited: set[int] = field(init=False)
+    drop_reason: str | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         self.path = [self.source_id]
