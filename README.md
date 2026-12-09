@@ -4,13 +4,13 @@
 
 ## Kế hoạch và tiến độ
 
-**Đã hoàn thành 4/8 sprint. Tiếp theo là Sprint 5.** [Kế hoạch chi tiết theo sprint](plan.md#9-sprint-plan-d1-to-d16)
+**Đã hoàn thành 5/8 sprint. Tiếp theo là Sprint 6.** [Kế hoạch chi tiết theo sprint](plan.md#9-sprint-plan-d1-to-d16)
 
 - [x] **Sprint 1 (ngày 1–2) — Mô hình năng lượng và cấu hình.** Thiết lập môi trường, cài đặt mô hình năng lượng vô tuyến và bộ đọc cấu hình YAML, chạy kiểm thử và in bảng năng lượng phát theo khoảng cách.
 - [x] **Sprint 2 (ngày 3–4) — Sinh cấu trúc mạng.** Tạo mạng liên thông có thể tái lập theo seed, kiểm thử 100 mạng ở mỗi quy mô 50, 100 và 200 nút, rồi vẽ một mạng mẫu.
 - [x] **Sprint 3 (ngày 5–6) — Mô phỏng và định tuyến ít chặng nhất.** Xây dựng bộ mô phỏng SimPy, ghi nhận chỉ số và năng lượng, kiểm tra đường đi và xuất CSV cho một lượt chạy 100 nút. [Lệnh tái lập và kết quả](plan.md#s3-d5-6-engine-and-shortest-hop)
 - [x] **Sprint 4 (ngày 7–8) — MTE và AODV rút gọn.** Cài đặt và kiểm thử hai giao thức, ghi riêng năng lượng điều khiển của AODV và so sánh ba phương pháp đối chứng trên cùng mạng. [Lệnh tái lập và kết quả](plan.md#s4-d7-8-mte-and-aodv)
-- [ ] **Sprint 5 (ngày 9–10) — Định tuyến dựa trên GEAR.** Chọn nút chuyển tiếp theo khoảng cách và năng lượng còn lại, xử lý đường cụt, ngăn vòng lặp và ghi lý do mất gói.
+- [x] **Sprint 5 (ngày 9–10) — Định tuyến dựa trên GEAR.** Chọn nút chuyển tiếp theo khoảng cách và năng lượng còn lại, xử lý đường cụt, ngăn vòng lặp và ghi lý do mất gói.
 - [ ] **Sprint 6 (ngày 11–12) — HELLO và hiệu chỉnh.** Trao đổi thông tin năng lượng qua gói HELLO, chạy thử bốn giao thức, khảo sát sơ bộ α và chốt tham số.
 - [ ] **Sprint 7 (ngày 13–14) — Thực nghiệm và phân tích.** Chạy 840 lượt đo tuổi thọ và 330 lượt khảo sát α. Đo PDR và độ trễ trên cùng khoảng thời gian, xuất CSV, vẽ biểu đồ và kiểm định theo cặp cùng seed.
 - [ ] **Sprint 8 (ngày 15–16) — Báo cáo và bảo vệ.** Viết báo cáo, làm slide, luyện trả lời câu hỏi và xác nhận có thể tái lập toàn bộ kết quả bằng một lệnh.
