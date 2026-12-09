@@ -24,9 +24,10 @@ from .protocols.aodv import AODV
 from .protocols.base import DiscoveryOutcome, Protocol
 from .protocols.mte import MTE
 from .protocols.shortest_hop import ShortestHop
+from .protocols.gear_lite import GearLite
 from .timing import RECORD_OUTCOME, START_WORK, ScheduledEvent, SimulationEnvironment
 
-SUPPORTED_PROTOCOLS = ("shortest_hop", "mte", "aodv")
+SUPPORTED_PROTOCOLS = ("shortest_hop", "mte", "aodv", "gear_lite")
 
 
 def _positive_number(name: str, value: object) -> None:
@@ -41,6 +42,8 @@ def create_protocol(name: str) -> Protocol:
         return MTE()
     if name == "aodv":
         return AODV()
+    if name == "gear_lite":
+        return GearLite()
     raise ValueError(f"Unsupported protocol: {name}")
 
 
@@ -224,7 +227,7 @@ def _result_row(cfg: dict, seed: int, net: Network) -> dict:
         "T": interval,
         "e0": cfg["e0_joule"],
         "radius": cfg["radius_m"],
-        "alpha": None,
+        "alpha": cfg["gear_lite"]["alpha"] if cfg["protocol"] == "gear_lite" else None,
         "pdr": metrics.pdr,
         "delay_mean_s": metrics.delay_mean_s,
         "hops_mean": metrics.hops_mean,

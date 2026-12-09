@@ -22,12 +22,12 @@ class GearLite(Protocol):
         gear = cfg.get("gear_lite", {})
         for key, default in DEFAULTS.items():
             value = self._overrides[key]
-            setattr(self, key, float(value if value is not None else 
-    gear.get(key, default)))
+            setattr(self, key, float(value if value is not None else gear.get(key, default)))
         self.e0 = float(self._override_e0 if self._override_e0 is not None else cfg.get("e0_joule", 0.5))
         sink = net.nodes[net.sink_id].position
         self.d_sink = {i: dist(node.position, sink) for i, node in net.nodes.items()}
         self.learned = {i: 0.0 for i in net.nodes}
+
     def _energy_fraction(self, j: int) -> float:
         e_res = self.network.nodes[j].e_res
         return 1.0 if not isfinite(e_res) else e_res / self.e0
