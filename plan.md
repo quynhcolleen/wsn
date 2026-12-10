@@ -2,7 +2,7 @@
 
 Self-contained project plan. It carries the full context, locked decisions, models, protocol specs, architecture, experiment design, metrics, and an 8-sprint schedule, so it can be handed to a person or a coding agent with no other document.
 
-- Status: Sprints 1 to 5 complete. Sprint 6 is next.
+- Status: Sprints 1 to 6 complete. Sprint 7 is next; protocol behavior is frozen.
 - Timeline: 8 sprints x 2 days = D1 to D16 (about 2.3 weeks)
 - Report language: Vietnamese. Code, comments, identifiers and this plan: English.
 
@@ -76,9 +76,9 @@ These are hypotheses to test, not conclusions. A refuted hypothesis is still a v
 - AODV is a simplified version, see 5.3 for exactly what is cut.
 - A node dies when E_res <= 0 after a deduction. The transmission that caused death still completes. Dead nodes are removed from the network and must never be chosen as next hop.
 
-### 2.3 Open, to be tuned in Sprint 6 (placeholders)
+### 2.3 Sprint 6 configuration
 
-`theta` (energy threshold) = 0.2 of E0, `PENALTY` = 0.2, HELLO interval H = 10 rounds, `TTL` = 20, bitrate = 250 kbps, radius R = 25 m, area 100 x 100 m.
+Five-seed tuning selected alpha = 0.25, `theta` = 0.2 of E0, `PENALTY` = 0.2, HELLO interval H = 5 rounds, `hello_bits` = 64 and `TTL` = 20. Bitrate stays 250 kbps, radius R = 25 m and area 100 x 100 m. These are preliminary choices for Sprint 7's 30-seed comparison and alpha sweep in steps of 0.1, not a claim of statistical significance. See the Sprint 6 results below.
 
 ---
 
@@ -230,7 +230,7 @@ Idea from GEAR (Yu, Govindan, Estrin): estimated cost `c = alpha * d + (1 - alph
 At node i, candidates are alive neighbors j closer to the sink than i and above the energy threshold:
 
 ```
-c(j) = alpha * d(j, sink) / d(i, sink)  +  (1 - alpha) * (1 - E_res(j) / E0)  +  h[j]
+c_i(j) = alpha * d(j, sink) / d(i, sink)  +  (1 - alpha) * (1 - e_est[i][j] / E0)  +  h[j]
 ```
 
 - `alpha = 1`: distance only, close to greedy geographic routing (GPSR without perimeter).
@@ -242,18 +242,21 @@ def next_hop(i, pkt):
     d_i = dist(i, sink)
     fwd = [j for j in nbr[i]
            if alive[j] and dist(j, sink) < d_i
-           and e_est[j] / E0 >= theta]
+           and e_est[i][j] / E0 >= theta]
     if not fwd:                                  # hole, or all candidates weak
         fwd = [j for j in nbr[i] if alive[j] and j not in pkt.visited]
         h[i] += PENALTY                          # learned cost: avoid i next time
     pkt.visited.add(i)
     def cost(j):
         return (alpha * dist(j, sink) / d_i
-                + (1 - alpha) * (1 - e_est[j] / E0) + h[j])
-    return min(fwd, key=lambda j: (cost(j), j)) if fwd else None   # None: drop
+                + (1 - alpha) * (1 - e_est[i][j] / E0) + h[j])
+    return min(fwd, key=lambda j: (cost(j), dist(i, j), j)) if fwd else None
 ```
 
-- `e_est[j]` is learned from periodic HELLO broadcasts (every H rounds), so it can be up to H rounds stale. HELLO energy is counted in `ctrl`. (Sprint 5 may use instantaneous `e_res` first; HELLO comes in Sprint 6.)
+- Each receiver i keeps its own `e_est[i][j]`, initially E0. Both the threshold and cost use that estimate; the live-node filter still uses actual node status. The sink's normalized energy is always 1, including tests with infinite batteries (no `inf / inf`).
+- Sprint 6 creates HELLO snapshots every H integer rounds, first at round H (round 1 starts at t = T). Each live sensor queues a broadcast; the sink never sends HELLO. HELLO uses the same FIFO radio, completion ordering and centralized control ledger as AODV, with airtime `hello_bits / bitrate_bps`.
+- Estimates change only after a completed reception. Advertising at creation or transmission start would reveal information before the receiver could know it. Snapshots remain stale between receptions, by roughly H rounds plus queueing and airtime; under congestion H is not a strict age bound. A shorter H provides fresher estimates but costs more control energy and radio time; a longer H saves overhead but routes on older battery information.
+- Queued or unfinished HELLOs at cutoff never update estimates or consume energy. Completed transmissions at cutoff are charged, including the transmission that exhausts a battery. A receipt records live receivers before the RX debit, so even a receiver killed by this reception completes it; dead nodes remain excluded from routing.
 - Loop protection: `pkt.visited` plus `pkt.ttl`.
 - Parameters: `alpha`, `theta`, `PENALTY`, `H`, `TTL`.
 
@@ -300,6 +303,7 @@ LEACH multi-hop (clustering representative, easiest of the clustering family) an
 │   │   ├── aodv.py
 │   │   └── gear_lite.py
 │   ├── run.py              # one scenario, writes CSV
+│   ├── sprint6.py          # paired trial runs, alpha sweeps and one-factor tuning
 │   └── plots.py            # CSV -> figures with 95% CI
 ├── results/                # raw CSV
 ├── figures/
@@ -313,7 +317,7 @@ class Protocol:
     def setup(self, net): ...                    # initial routing state
     def next_hop(self, node, pkt): ...           # neighbor id, or None to drop
     def on_node_death(self, net, node): ...      # update state when a node dies
-    def on_round(self, net, now): ...            # HELLO, route expiry, ...
+    def on_round(self, net, now, *, round_index, env, send_control): ...
 ```
 
 ### 6.3 Event model (SimPy)
@@ -466,10 +470,10 @@ radio:
   eps_mp: 0.0013e-12
 protocol: gear_lite
 gear_lite:
-  alpha: 0.5
+  alpha: 0.25
   energy_threshold: 0.2       # fraction of E0
   penalty: 0.2
-  hello_every_rounds: 10
+  hello_every_rounds: 5
   hello_bits: 64
 ```
 
@@ -593,6 +597,8 @@ Done when: no loops and every dropped packet has a recorded reason.
 
 GEAR-based averaged 2.91 hops and 1.0 mJ per delivery against 2.25 hops and 0.7 mJ for MTE, with a Jain energy index of 0.63 against 0.33. It spends more energy per packet but spreads relay load, which delays the first death. No run recorded `no_route` drops. All 82 tests pass.
 
+These CSVs are historical instantaneous-energy results from commit `0c5af65`. The command below describes that revision; current protocol code and `base.yaml` include HELLO and Sprint 6 tuning. The Sprint 5 CSVs are preserved for comparison.
+
 ```sh
 for s in 0 1 2 3 4; do for p in shortest_hop mte gear_lite; do python -m src.run --config configs/base.yaml --protocol $p --seed $s --output results/sprint5_${p}_seed$s.csv; done; done
 ```
@@ -600,7 +606,7 @@ for s in 0 1 2 3 4; do for p in shortest_hop mte gear_lite; do python -m src.run
 ### S6 (D11-12): HELLO, trial runs, tune and freeze
 
 Tasks
-- HELLO: every H rounds each node broadcasts E_res; neighbors update `e_est` (up to H rounds stale); energy goes to `ctrl`.
+- HELLO: every H rounds each sensor broadcasts an E_res snapshot; receivers update `e_est` on completion (roughly H rounds stale, plus queueing); energy goes to `ctrl`.
 - Trial: 5 to 10 seeds x 4 protocols x default scenario. Sanity table: PDR plausible, FND differs by protocol, AODV overhead same order as the estimate in 4.7.
 - Coarse alpha sweep (0, 0.25, 0.5, 0.75, 1) on 5 seeds to choose the range worth a fine sweep.
 - Fix `theta`, `PENALTY`, `H`, `TTL` and write them to `base.yaml`.
@@ -608,6 +614,55 @@ Tasks
 
 Deliverable: trial results table, tuned parameter list.
 Done when: no unexplained numbers remain (cross-check against section 11 table).
+
+**Implementation.** HELLO follows the per-receiver estimates and completion rules in 5.4. At a round boundary the existing engine has already requested source-data radios, so HELLO joins the FIFO behind that source data. Snapshots are taken at packet creation, before the queue wait or any debit for that round. A completed control transmission returns its actual receivers to the protocol; the network helpers remain the only energy-debit and death-recording path. AODV gained a per-source discovery counter for diagnostics without changing route selection.
+
+**Experiment design.** All measurements below are arithmetic means over shared seeds 0–4, N = 100, centered sink, R = 25 m, T = 5 s, E0 = 0.5 J. Each comparison set first measures every configuration's own FND, then rebuilds every configuration with the same seed and calls `simulate(..., until_s=cutoff)` at the earliest FND in that set. The cutoff vector in all four stages is `[310.032, 385.048, 340.096, 345.048, 345.048]` seconds. FND in tables comes from the lifetime pass; every other metric comes from the common-window pass, including energy per delivered packet. Pending packets remain in the PDR denominator.
+
+| Protocol | Own FND (s) | Own FND (rounds) | Common PDR | Delay (ms) | Mean hops | Energy/delivery (mJ) | Total energy (J) | Control energy (J) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Shortest-hop | 349.0640 | 69.8128 | 99.1016% | 100.840 | 2.2464 | 0.7369 | 5.0312 | 0 |
+| MTE | 458.0800 | 91.6160 | 99.2418% | 74.740 | 2.2465 | 0.7340 | 5.0186 | 0 |
+| AODV | 428.0416 | 85.6083 | 98.8498% | 76.783 | 2.2494 | 1.1823 | 8.0636 | 3.0161 |
+| GEAR-based, alpha = 0.25, H = 5 | 1000.3968 | 200.0794 | 98.9818% | 119.301 | 2.6172 | 0.9003 | 6.1378 | 0.07036 |
+
+**Coarse alpha sweeps.** H = 10 first, then H = 5 after tuning; theta = 0.2, penalty = 0.2, TTL = 20 in both. All five alpha levels satisfy the PDR rule in each sweep. The best baseline mean PDR is MTE's 99.2418%, so the eligibility threshold is 98.2418%. Alpha = 0.25 maximizes eligible mean FND in both sweeps. Its final PDR is 0.2600 percentage points below MTE; longer lifetime comes with higher delay and energy per delivery. Alpha = 0 takes long paths (4.94 mean hops at H = 5), explaining its particularly high delay and energy.
+
+| Alpha | FND, H = 10 (s) | PDR, H = 10 | Delay, H = 10 (ms) | FND, H = 5 (s) | PDR, H = 5 | Delay, H = 5 (ms) | Energy/delivery, H = 5 (mJ) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 783.5216 | 98.9230% | 257.624 | 954.1728 | 98.9399% | 236.535 | 1.8447 |
+| 0.25 | 885.2432 | 99.0084% | 126.405 | 1000.3968 | 98.9818% | 119.301 | 0.9003 |
+| 0.5 | 773.1441 | 99.1618% | 85.990 | 908.1632 | 99.1593% | 81.781 | 0.7753 |
+| 0.75 | 794.0544 | 99.2259% | 80.137 | 813.1249 | 99.2600% | 78.499 | 0.7565 |
+| 1 | 687.2017 | 99.2204% | 83.930 | 704.1665 | 99.2204% | 83.921 | 0.7515 |
+
+**One-factor trials.** Reference: alpha = 0.25, H = 10, theta = 0.2, penalty = 0.2, TTL = 20. The reference appears once, shared by all four factor sweeps; every other GEAR variant changes exactly one parameter. Baselines are included in the same comparison set.
+
+| Factor | Levels, in order | Mean own FND (s), in order | Decision |
+|---|---|---|---|
+| H | 5 / 10 / 20 | 1000.3968 / 885.2432 / 660.4160 | Choose 5: fresher information improves lifetime despite more overhead. |
+| theta | 0.1 / 0.2 / 0.3 | 885.2432 / 885.2432 / 883.1728 | Keep 0.2; 0.1 gives no gain and 0.3 slightly reduces FND. |
+| PENALTY | 0.1 / 0.2 / 0.4 | 885.2432 / 885.2432 / 885.2432 | Keep 0.2; no measured improvement in these seeds. |
+| TTL | 15 / 20 / 25 | 885.2592 / 885.2432 / 885.2432 | Keep 20; 15 produces 28 TTL drops at seed 3 before own FND. |
+
+At H = 5 / 10 / 20, common-window PDR is 98.9818% / 99.0084% / 98.9862%, delay is 119.301 / 126.405 / 135.673 ms, energy per delivery is 0.9003 / 0.8748 / 0.8441 mJ, and control energy is 0.07036 / 0.03303 / 0.01600 J. The other factor variants have identical common-window metrics to the reference; their differences appear later in the lifetime pass. TTL = 15's 0.016 s increase in mean FND accompanies drops beyond the shared cutoff and does not justify reducing TTL. Keep the 64-bit HELLO validated by hand: at R = 25 m and 250 kbps it lasts 0.256 ms, costs 3.6 uJ TX and 3.2 uJ for each sensor RX. The selected FND/PDR/delay reproduce the supplied `0c5af65` trial reference (1000.4 s / 98.98% / 119.3 ms) to rounding precision.
+
+**AODV audit and PDR interpretation.** At own FND, every seed has exactly two discoveries per source, 200 discoveries and 20,000 RREQ broadcasts. The constant 300 s cache timeout causes the second discovery around the next source round at 310 s, before any death. The exact initial-topology cost of one RREQ flood is 15.5184–17.2464 mJ; one discovery for each of 100 sources costs 1.55184–1.72464 J of RREQ energy. Two rounds plus RREP give 3.1090–3.4547 J control energy at own FND (mean 3.20546 J). That is 6.22–6.91% of the initial 50 J, consistent in scale with 4.7's approximate 4% for one discovery round. It is 31.5–36.1% of energy consumed before FND, a different denominator. The common-window mean is lower, 3.01606 J, because seed 0's second floods are unfinished at its cutoff (13,981 broadcasts rather than 20,000).
+
+A diagnostic subclass that only observed `forwarding_hop` found all 25 / 13 / 16 / 22 / 31 AODV `no_route` drops in seeds 0–4 occurred when the fixed route cache expired while packets were already at relays around t = 305 s. For example, seed 0 source 41 reached relay 14 at 305.08 s after its route expired at 305.076032 s. This is an observed limitation of the current fixed-timeout AODV; active routes are not refreshed. The diagnostic did not change protocol behavior. In the final common-window comparison, GEAR has no `hole`, `ttl`, `dead` or `no_route` drops: its PDR deficit consists of pending packets. Shortest-hop has 9 `dead` drops, MTE none, and AODV 2 `dead` plus the 107 expiry drops. The ideal channel therefore does not imply PDR = 1 when stopping with queued packets.
+
+**Artifacts and reproduction.** The runner records effective configuration JSON, seed, stage, lifetime/common-window pass, cutoff, observed FND, own lifetime FND, generated/delivered/pending counts, all drop reasons, data/control/total energy, energy per delivery, ledger-balance error and AODV counters. Undefined FND in a common-window run remains blank; it is not replaced by the cutoff. The four CSVs contain 80 + 120 + 80 + 40 = 320 measurement runs (160 lifetime and 160 common-window runs), separate from Sprint 5. Each command below reproduces its complete deterministic CSV from the current configuration; `initial` and `tune` explicitly construct the H = 10 reference even though `base.yaml` is now H = 5.
+
+```sh
+python -m src.sprint6 --stage initial --output results/sprint6_initial.csv
+python -m src.sprint6 --stage tune --alpha 0.25 --output results/sprint6_tuning.csv
+python -m src.sprint6 --stage resweep --hello 5 --output results/sprint6_alpha_h5.csv
+python -m src.sprint6 --stage final --alpha 0.25 --hello 5 --output results/sprint6_trial.csv
+```
+
+The final defaults are written to `configs/base.yaml`. Protocol behavior is frozen after the Sprint 6 acceptance checks; subsequent changes are bug fixes only. Five seeds establish a trial trend, not statistical significance. The 30-seed paired analysis with 95% confidence intervals and the alpha grid in steps of 0.1 remain in Sprint 7.
+
+**Acceptance passed.** The final targeted command in README passed 102 tests. `make check PYTHON=.venv/bin/python` passed all 123 tests with no broken dependencies, and `git diff --check` passed. Verification of all 320 CSV rows confirmed shared seeded topologies, own-FND/common-window pairing, packet-count identities and energy conservation (maximum absolute ledger error 3.35e-11 J). Across stages, 120 repeated measurements matched exactly; the runner's test also checks byte-for-byte CSV reproducibility. No failing or flaky tests were observed. Format/lint/typecheck/build are unavailable (N/A); integration/end-to-end/performance test expansion remains with CI by the repository's test-tier policy. Sprint 6 is complete.
 
 ### S7 (D13-14): Bulk runs, plots, significance
 
