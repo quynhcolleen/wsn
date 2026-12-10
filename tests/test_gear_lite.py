@@ -71,6 +71,7 @@ def test_low_energy_relay_is_avoided():
     net.nodes[1].e_res = 0.05
     proto = GearLite(alpha=0.5, energy_threshold=0.2, penalty=0.2)
     proto.setup(net)
+    proto.e_est[0][1] = net.nodes[1].e_res
     assert route(proto, net, 0)[0] == [0, 2, 3]
 
 
@@ -80,6 +81,7 @@ def test_energy_threshold_includes_exact_boundary(relay_energy, expected):
     net.nodes[1].e_res = relay_energy
     proto = GearLite(alpha=1.0, energy_threshold=0.25)
     proto.setup(net)
+    proto.e_est[0][1] = relay_energy
 
     assert proto.next_hop(net.nodes[0], Packet(0, 0.0, 4000, 20)) == expected
 
@@ -89,6 +91,7 @@ def test_weak_forward_relay_is_preferred_to_fully_charged_detour():
     net.nodes[1].e_res = 0.05
     proto = GearLite(alpha=0.0, energy_threshold=0.2)
     proto.setup(net)
+    proto.e_est[0][1] = net.nodes[1].e_res
 
     assert proto.next_hop(net.nodes[0], Packet(0, 0.0, 4000, 20)) == 1
 
@@ -174,6 +177,7 @@ def test_full_run_reaches_fnd_and_conserves_energy(scenario):
     net, _, _ = build(cfg, SeedSequence(7))
     metrics = simulate(cfg, net, GearLite())
     assert metrics.fnd_s is not None
+    assert metrics.energy_j["ctrl"] > 0
     assert metrics.drops["no_route"] == 0
     spent = sum(cfg["e0_joule"] - n.e_res for n in net.nodes.values() if n.id != net.sink_id)
     assert spent == pytest.approx(metrics.total_energy_j)

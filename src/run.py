@@ -21,7 +21,7 @@ from .config import RADIO_FIELDS, load_config
 from .metrics import DROP_REASONS, Metrics
 from .network import Network, Node, Packet, build
 from .protocols.aodv import AODV
-from .protocols.base import DiscoveryOutcome, Protocol
+from .protocols.base import ControlReceipt, DiscoveryOutcome, Protocol
 from .protocols.mte import MTE
 from .protocols.shortest_hop import ShortestHop
 from .protocols.gear_lite import GearLite
@@ -105,9 +105,13 @@ def simulate(
                 env, simpy.events.NORMAL, delay=size / radio_bitrate, order=completion_order,
             )
             net.now = float(env.now)
+            received = tuple(
+                i for i in (sender.neighbors if receiver is None else [receiver.id])
+                if net.nodes[i].alive
+            )
             for dead in net.spend_control(sender, receiver, size, radio=control_radio, now=net.now):
                 protocol.on_node_death(net, dead)
-        return True
+        return ControlReceipt(received)
 
     def send_data(node: Node, pkt: Packet, completion_order: int):
         net.now = float(env.now)
@@ -172,12 +176,14 @@ def simulate(
                 return
             node = receiver
 
-    def start_round(packets: list[tuple[Node, Packet]], _event: simpy.Event) -> None:
+    def start_round(
+        round_index: int, packets: list[tuple[Node, Packet]], _event: simpy.Event,
+    ) -> None:
         if at_cutoff():
             return
         now = float(env.now)
         net.now = now
-        protocol.on_round(net, now)
+        protocol.on_round(net, now, round_index=round_index, env=env, send_control=send_control)
         if at_cutoff():
             return
         for node, pkt in packets:
@@ -185,14 +191,16 @@ def simulate(
                 metrics.on_generate(pkt)
 
     def generate_rounds():
+        round_index = 0
         while not at_cutoff():
             yield env.timeout(round_interval)
             if at_cutoff():
                 return
+            round_index += 1
             now = float(env.now)
             packets = [(node, Packet(node.id, now, bits, ttl)) for node in sensors if node.alive]
             start = ScheduledEvent(env, START_WORK)
-            start.callbacks.append(partial(start_round, packets))
+            start.callbacks.append(partial(start_round, round_index, packets))
             for node, pkt in packets:
                 env.process(forward(node, pkt))
 

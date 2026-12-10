@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator
+from dataclasses import dataclass
 from enum import Enum, auto
 from fractions import Fraction
 
@@ -11,7 +12,16 @@ from ..network import Network, Node, Packet
 from ..timing import SimulationEnvironment
 
 
-ControlSender = Callable[[Node, Node | None, int, dict], Generator[simpy.Event, None, bool]]
+@dataclass(frozen=True)
+class ControlReceipt:
+    """Receivers alive when a completed control transmission was charged."""
+
+    receivers: tuple[int, ...]
+
+
+ControlSender = Callable[
+    [Node, Node | None, int, dict], Generator[simpy.Event, None, ControlReceipt | bool]
+]
 
 
 class DiscoveryOutcome(Enum):
@@ -41,5 +51,8 @@ class Protocol(ABC):
     def on_node_death(self, net: Network, node: Node) -> None:
         """Update routing state after a battery is depleted."""
 
-    def on_round(self, net: Network, now: float) -> None:
+    def on_round(
+        self, net: Network, now: float, *, round_index: int,
+        env: SimulationEnvironment, send_control: ControlSender,
+    ) -> None:
         """Run any periodic protocol work."""
