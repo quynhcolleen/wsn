@@ -135,6 +135,7 @@ def test_aodv_charges_discovery_airtime_and_reuses_cache_until_expiry(scenario):
     assert metrics.delays_s == pytest.approx([0.017408, 0.016, 0.017408])
     assert protocol.discoveries == 2
     assert protocol.rreq_broadcasts == 2
+    assert protocol.discoveries_by_source == {0: 2}
 
 
 def test_aodv_prefers_the_first_arrival_over_the_nearer_busy_relay(scenario):
