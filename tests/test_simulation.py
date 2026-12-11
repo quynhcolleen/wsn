@@ -54,6 +54,18 @@ def test_chain_routes_and_energy_match_hand_calculation(scenario):
     assert net.nodes[4].e_res == inf
 
 
+def test_energy_ledger_conserves_small_debits_across_a_long_run():
+    net = network_with_edges([], sink=100, energy=2.0)
+    for i in range(100):
+        for _ in range(8_000):
+            net.spend_rx(net.nodes[i], 4000, e_elec=50e-9, kind="data", now=0)
+
+    # Each of 100 sensors received 8,000 packets at 200 µJ per packet.
+    consumed = sum(2.0 - net.nodes[i].e_res for i in range(100))
+    assert net.metrics.total_energy_j == pytest.approx(160.0, abs=1e-9)
+    assert net.metrics.total_energy_j == pytest.approx(consumed, abs=1e-9)
+
+
 def test_unlimited_energy_and_fifo_at_relay(scenario):
     net = network_with_edges([(0, 2, 25), (1, 2, 25), (2, 3, 25)], sink=3, energy=inf)
 

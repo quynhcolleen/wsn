@@ -2,7 +2,7 @@
 
 Self-contained project plan. It carries the full context, locked decisions, models, protocol specs, architecture, experiment design, metrics, and an 8-sprint schedule, so it can be handed to a person or a coding agent with no other document.
 
-- Status: Sprints 1 to 6 complete. Sprint 7 is next; protocol behavior is frozen.
+- Sprints 1–7 are complete. The [Vietnamese experiment report](REPORT.md) is ready. Slides, defense rehearsal and clean-environment reproduction remain in Sprint 8.
 - Timeline: 8 sprints x 2 days = D1 to D16 (about 2.3 weeks)
 - Report language: Vietnamese. Code, comments, identifiers and this plan: English.
 
@@ -270,7 +270,7 @@ def next_hop(i, pkt):
 | | Shortest-hop | MTE | AODV | GEAR-based |
 |---|---|---|---|---|
 | Needs positions | No | Yes (distances) | No | Yes |
-| Control messages | None (recompute on death) | None | RREQ, RREP, RERR | HELLO |
+| Control messages | None (recompute on death) | None | RREQ and RREP, with direct cache invalidation on death | HELLO |
 | Uses residual energy | No | No | No | Yes |
 | Adapts when a node weakens | No | No | Only on route failure | Yes |
 
@@ -375,11 +375,11 @@ def forward(env, net, node, pkt, proto):
 | Factor | Levels | Default |
 |---|---|---|
 | Nodes N | 50, 100, 200 | 100 |
-| Sink position | center, outside edge | center |
+| Sink position | center (50, 50), outside the east edge (110, 50) m | center |
 | Send interval T | 1, 5, 10 s | 5 s |
 | Initial energy E0 | 0.5 J, 2 J | 0.5 J |
-| Radius R | 25, 40, 60 m (extra sweep) | 25 m |
-| alpha (GEAR-based) | 0 to 1 step 0.1 | best from sweep |
+| Radius R | 25 m throughout Sprint 7, with 40 and 60 m available for a future sweep | 25 m |
+| alpha (GEAR-based) | 0 to 1 step 0.1 in the sensitivity analysis | 0.25 in the main comparison |
 | Protocol | shortest-hop, MTE, AODV, GEAR-based | all four |
 
 **Run counts.** Full factorial over N, sink, T, E0 would require 36 configs x 4 protocols x 30 seeds = 4320 lifetime runs. The planned one-factor-at-a-time design uses 7 configs x 4 protocols x 30 seeds = **840 lifetime runs**. The alpha sweep adds 11 levels x 30 seeds = 330 GEAR-based lifetime runs on the default scenario. Count the shared-window reruns in section 7.4 separately.
@@ -390,7 +390,7 @@ Use the same topology, seed, energy model, tie-break rule, and metric definition
 
 ### 7.3 Statistics
 
-30 seeds per config; mean and 95% CI = mean +/- t * s / sqrt(30), with t about 2.045 (29 degrees of freedom). Protocols share seeds, so compare **paired**: per-seed difference in FND between GEAR-based and the best baseline, then paired t-test, or Wilcoxon if skewed.
+Each configuration uses 30 seeds. The mean has a 95% CI of mean +/- t * s / sqrt(30), with t about 2.045 (29 degrees of freedom). Test the 21 paired GEAR-minus-baseline FND contrasts and apply Holm correction. Highlight the strongest observed baseline per scenario. Report a Wilcoxon sensitivity check for markedly skewed paired differences, as defined in Sprint 7.
 
 ### 7.4 Stop condition and measurement window
 
@@ -670,10 +670,36 @@ Tasks
 - Generate the default and one-factor-at-a-time scenarios (N, sink, T, E0) for 840 lifetime runs and the alpha sweep for 330 GEAR-based lifetime runs. Collect PDR and delay with the shared cutoff from section 7.4.
 - Run with `multiprocessing.Pool`; write one CSV row per run so an interrupted batch can resume.
 - `plots.py`: bar charts with 95% CI for PDR, delay, energy per packet and FND versus N and T; alpha-sweep curves; residual-energy heat map.
-- Paired test per seed: GEAR-based vs best baseline on FND (Wilcoxon if skewed).
+- Compare GEAR-based with each baseline using paired FND differences. Highlight the strongest observed baseline and report the Wilcoxon sensitivity result for skewed differences.
 
 Deliverable: complete CSVs (30 seeds) and the figure set.
 Done when: every metric has a figure; every figure states seeds and confidence level.
+
+**Sprint 7 measurement and analysis rules.** The main comparison uses the frozen Sprint 6
+configuration (alpha 0.25, H = 5) and seeds 100–129. Each seed runs the default and six
+one-factor changes covering N = 50 or 200, outside sink at (110, 50) m, T = 1 or 10 s, and
+E0 = 2 J. The secondary alpha sweep uses eleven levels on the default topology. Each
+main group uses the earliest exact FND among its four protocols. Each sweep group uses
+the earliest among its eleven GEAR settings and three baselines. The sweep references
+the same three baseline lifetimes already measured for the default scenario. There
+are 1,170 lifetime and 1,260 common-window logical rows.
+
+Every completed over-the-air TX counts once towards data or control bits, including
+the last TX at FND. Every common-window snapshot for the default scenario records
+sensor coordinates and residual joules. Heat-map cells use a 5 × 5 grid. Within each
+cell, each contributing seed receives equal weight.
+
+Statistical summaries weight seeds equally and record contributing counts and two-sided
+95% Student-t intervals. Pair GEAR with each baseline by seed, report all 21 contrasts
+and apply Holm correction to their primary two-sided p-values. Report the exact sign
+test for constant nonzero differences and p = 1 for all ties. Absolute sample skewness
+above 1 triggers the additional Wilcoxon signed-rank sensitivity test. Select the sweep
+alpha by maximum mean own FND among levels within one percentage point of the best
+sweep baseline PDR. Break exact ties by higher mean PDR, then lower alpha.
+
+**Acceptance passed.** All 210 scenario/seed groups produced 2,430 measurements and 12,000 sensor observations. Verification checked each exact cutoff, paired topology, packet counts, energy ledger, 21 paired contrasts, 11 alpha levels and nine figures. The largest absolute energy discrepancy was 8.72e-11 J, below the 1e-9 J limit. The full suite passed 154 tests. A clean serial replay of the 2 J scenario for seed 118 matched its eight parallel measurements byte for byte. Replaying the historical five-seed Sprint 6 trial reproduced all 40 rows byte for byte.
+
+The full simulation and analysis took 27 min 55 s in this environment with ten workers. Running `make sprint7` again from validated checkpoints reproduced all 18 output files byte for byte. Main-comparison GEAR outlasted MTE by a mean 669.9 s in the default scenario (paired 95% CI 579.6 to 760.2 s). The separate sensitivity analysis selected alpha 0.1. [Full report](REPORT.md) · [Data, summaries and manifests](results/sprint7/README.md) · [Figures](figures/sprint7/)
 
 ### S8 (D15-16): Report and defense
 
@@ -775,13 +801,13 @@ About 4% of initial network energy for one discovery per source (4.7), growing a
 
 ## 13. Final checklist
 
-- [ ] Four protocols run on the same topology, seed and energy model.
-- [ ] All tests in 7.6 pass; energy conservation demonstrated.
-- [ ] 30 seeds for every main configuration; every chart has 95% CI and seed count.
-- [ ] Alpha sweep shows the full curve; alpha chosen by the stated rule.
-- [ ] AODV simplifications and channel/MAC assumptions are listed in the report.
-- [ ] Reason for not using ARPEES is stated.
-- [ ] References verified or marked as unverified.
+- [x] Four protocols run on the same topology, seed and energy model.
+- [x] All tests in 7.6 pass and energy conservation is demonstrated.
+- [x] Every main configuration has 30 seeds and every chart labels its 95% CI and seed count.
+- [x] The full alpha curve and the selection rule are reported.
+- [x] AODV simplifications and channel/MAC assumptions are listed in the report.
+- [x] The report explains the decision on ARPEES.
+- [x] Sources cited in the report are verified.
 - [ ] README with a single command to reproduce everything.
 
 ---

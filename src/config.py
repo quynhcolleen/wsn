@@ -32,10 +32,15 @@ def load_config(path: str | Path, *, protocol_override: str | None = None) -> di
     path = Path(path)
     with path.open(encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
+    return validate_config(config, path, protocol_override=protocol_override)
 
+
+def validate_config(config: dict, path: str | Path, *, protocol_override: str | None = None) -> dict:
+    """Validate a scenario from YAML or an experiment's effective settings."""
     _require_fields(config, SCENARIO_FIELDS, path)
-    if type(config["packet_bits"]) is not int or config["packet_bits"] <= 0:
-        raise ValueError(f"{path}: packet_bits must be a positive integer")
+    for key in ("packet_bits", "ttl"):
+        if type(config[key]) is not int or config[key] <= 0:
+            raise ValueError(f"{path}: {key} must be a positive integer")
 
     radio = config["radio"]
     _require_fields(radio, RADIO_FIELDS, path, "radio")

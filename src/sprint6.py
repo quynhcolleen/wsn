@@ -3,42 +3,54 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import json
 from copy import deepcopy
+from fractions import Fraction
 from pathlib import Path
 from statistics import mean
 
 from numpy.random import SeedSequence
 
-from .config import load_config
-from .network import build
+from .config import load_config, validate_config
+from .metrics import EnergyKind, Metrics
+from .network import Network, build
 from .protocols.aodv import AODV
 from .radio import e_rx, e_tx
-from .run import _result_row, create_protocol, simulate
+from .run import _result_row, create_protocol, simulate, write_results
 
 ALPHAS = (0, 0.25, 0.5, 0.75, 1)
 BASELINES = ("shortest_hop", "mte", "aodv")
+
+
+class _Sprint6Metrics(Metrics):
+    """Reproduce the floating-point additions used in the published Sprint 6 CSVs."""
+
+    def record_energy(self, kind: EnergyKind, joules: float) -> None:
+        self.energy_j[kind] += joules
 
 
 def configurations(base: dict, stage: str, *, alpha=0.5, hello=10, theta=0.2,
                    penalty=0.2, ttl=20) -> dict[str, dict]:
     """Build a comparison set; every tuning variant changes one factor only."""
     reference = deepcopy(base)
+    reference["protocol"] = "gear_lite"
     reference["ttl"] = ttl
-    reference["gear_lite"].update(
+    gear = reference.setdefault("gear_lite", {})
+    if not isinstance(gear, dict):
+        raise ValueError("Sprint 6 reference: expected a mapping for gear_lite")
+    gear.update(
         alpha=alpha, hello_every_rounds=hello, energy_threshold=theta,
         penalty=penalty, hello_bits=64,
     )
+    validate_config(reference, "Sprint 6 reference")
     result = {name: dict(deepcopy(reference), protocol=name) for name in BASELINES}
 
     def add(label, **changes):
         cfg = deepcopy(reference)
-        cfg["protocol"] = "gear_lite"
         cfg["ttl"] = changes.pop("ttl", ttl)
         cfg["gear_lite"].update(changes)
-        result[label] = cfg
+        result[label] = validate_config(cfg, label)
 
     if stage in ("initial", "resweep"):
         for value in ALPHAS:
@@ -61,10 +73,15 @@ def configurations(base: dict, stage: str, *, alpha=0.5, hello=10, theta=0.2,
     return result
 
 
-def measure(cfg: dict, seed: int, *, cutoff: float | None = None) -> dict:
+def measure_network(
+    cfg: dict, seed: int, *, cutoff: float | Fraction | None = None,
+    metrics: Metrics | None = None,
+) -> tuple[dict, Network]:
     """Always start with a fresh SeedSequence, network and protocol instance."""
     cfg = deepcopy(cfg)
     net, _, _ = build(cfg, SeedSequence(seed))
+    if metrics is not None:
+        net.metrics = metrics
     protocol = create_protocol(cfg["protocol"])
     metrics = simulate(cfg, net, protocol, until_s=cutoff)
     if isinstance(protocol, AODV):
@@ -78,7 +95,7 @@ def measure(cfg: dict, seed: int, *, cutoff: float | None = None) -> dict:
     pending = metrics.generated - metrics.delivered - sum(metrics.drops.values())
     if pending < 0:
         raise RuntimeError("Packet outcomes exceed generated packets")
-    gear = cfg["gear_lite"]
+    gear = cfg["gear_lite"] if cfg["protocol"] == "gear_lite" else None
     aodv = isinstance(protocol, AODV)
     # One complete RREQ flood: every sensor transmits; the sink neither relays nor pays RX.
     flood = (
@@ -88,48 +105,56 @@ def measure(cfg: dict, seed: int, *, cutoff: float | None = None) -> dict:
             for i, node in net.nodes.items() if i != net.sink_id)
         if aodv else None
     )
-    return dict(
+    row = dict(
         _result_row(cfg, seed, net), generated=metrics.generated, delivered=metrics.delivered,
         pending=pending, e_data_j=metrics.energy_j["data"], energy_balance_error_j=spent-metrics.total_energy_j,
-        hello_every_rounds=gear["hello_every_rounds"] if cfg["protocol"] == "gear_lite" else None,
-        energy_threshold=gear["energy_threshold"] if cfg["protocol"] == "gear_lite" else None,
-        penalty=gear["penalty"] if cfg["protocol"] == "gear_lite" else None,
+        hello_every_rounds=gear["hello_every_rounds"] if gear is not None else None,
+        energy_threshold=gear["energy_threshold"] if gear is not None else None,
+        penalty=gear["penalty"] if gear is not None else None,
         ttl=cfg["ttl"], aodv_discoveries=protocol.discoveries if aodv else None,
         aodv_rreq_broadcasts=protocol.rreq_broadcasts if aodv else None,
         aodv_discoveries_by_source_json=json.dumps(protocol.discoveries_by_source, sort_keys=True) if aodv else None,
         aodv_one_flood_j=flood,
     )
+    return row, net
+
+
+def measure(cfg: dict, seed: int, *, cutoff: float | Fraction | None = None) -> dict:
+    """Return one measurement in the CSV schema."""
+    row, _ = measure_network(cfg, seed, cutoff=cutoff, metrics=_Sprint6Metrics())
+    return row
 
 
 def run_comparison(configs: dict[str, dict], seeds, *, stage: str, output: Path) -> list[dict]:
     """Write own-FND rows, then rerun the full set at its earliest FND per seed."""
-    output.parent.mkdir(parents=True, exist_ok=True)
     rows = []
-    with output.open("w", newline="", encoding="utf-8") as stream:
-        writer = None
-        for seed in seeds:
-            lifetime = {label: measure(cfg, seed) for label, cfg in configs.items()}
-            if any(row["fnd_s"] is None for row in lifetime.values()):
+    for seed in seeds:
+        lifetime = {}
+        death_times = []
+        for label, cfg in configs.items():
+            row, net = measure_network(cfg, seed, metrics=_Sprint6Metrics())
+            fnd_time = net.metrics.fnd_time
+            if fnd_time is None:
                 raise RuntimeError("Lifetime run did not observe FND")
-            cutoff = min(row["fnd_s"] for row in lifetime.values())
-            for kind in ("lifetime", "common_window"):
-                for label, cfg in configs.items():
-                    row = dict(lifetime[label]) if kind == "lifetime" else measure(cfg, seed, cutoff=cutoff)
-                    row.update(
-                        stage=stage, configuration=label, run_kind=kind,
-                        cutoff_s=row["fnd_s"] if kind == "lifetime" else cutoff,
-                        common_cutoff_s=cutoff, lifetime_fnd_s=lifetime[label]["fnd_s"],
-                    )
-                    row["run_id"] = hashlib.sha256(
-                        f"{row['run_id']}:{kind}:{row['cutoff_s']}".encode("utf-8")
-                    ).hexdigest()
-                    if writer is None:
-                        writer = csv.DictWriter(stream, fieldnames=list(row), lineterminator="\n")
-                        writer.writeheader()
-                    writer.writerow(row)
-                    stream.flush()
-                    rows.append(row)
-            print(f"{stage}: seed {seed}, shared cutoff {cutoff:g} s", flush=True)
+            lifetime[label] = row
+            death_times.append(fnd_time)
+
+        cutoff = min(death_times)
+        cutoff_s = float(cutoff)
+        for kind in ("lifetime", "common_window"):
+            for label, cfg in configs.items():
+                row = dict(lifetime[label]) if kind == "lifetime" else measure(cfg, seed, cutoff=cutoff)
+                row.update(
+                    stage=stage, configuration=label, run_kind=kind,
+                    cutoff_s=row["fnd_s"] if kind == "lifetime" else cutoff_s,
+                    common_cutoff_s=cutoff_s, lifetime_fnd_s=lifetime[label]["fnd_s"],
+                )
+                row["run_id"] = hashlib.sha256(
+                    f"{row['run_id']}:{kind}:{row['cutoff_s']}".encode("utf-8")
+                ).hexdigest()
+                rows.append(row)
+        print(f"{stage}: seed {seed}, shared cutoff {cutoff_s:g} s", flush=True)
+    write_results(output, rows)
     return rows
 
 
@@ -166,9 +191,12 @@ def main() -> None:
     parser.add_argument("--ttl", type=int, default=20)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    cfg = load_config(args.config)
-    configs = configurations(cfg, args.stage, alpha=args.alpha, hello=args.hello,
-                             theta=args.theta, penalty=args.penalty, ttl=args.ttl)
+    try:
+        cfg = load_config(args.config)
+        configs = configurations(cfg, args.stage, alpha=args.alpha, hello=args.hello,
+                                 theta=args.theta, penalty=args.penalty, ttl=args.ttl)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     rows = run_comparison(configs, args.seeds, stage=args.stage, output=args.output)
     print(json.dumps(summarize(rows), indent=2, allow_nan=False))
     selected, threshold = select_gear(rows)

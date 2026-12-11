@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from fractions import Fraction
 from math import inf
 from typing import TYPE_CHECKING
 
@@ -54,20 +55,20 @@ class Network:
 
     def spend_tx(
         self, sender: Node, receiver: Node, bits: int, *,
-        radio: dict, kind: EnergyKind, now: float,
+        radio: dict, kind: EnergyKind, now: float | Fraction,
     ) -> bool:
         """Debit a completed transmission and report whether the sender died."""
         distance = self.graph[sender.id][receiver.id]["d"]
         return self._spend(sender, e_tx(bits, distance, **radio), kind, now)
 
     def spend_rx(
-        self, receiver: Node, bits: int, *, e_elec: float, kind: EnergyKind, now: float,
+        self, receiver: Node, bits: int, *, e_elec: float, kind: EnergyKind, now: float | Fraction,
     ) -> bool:
         """Debit a reception and report whether the receiver died."""
         return self._spend(receiver, e_rx(bits, e_elec=e_elec), kind, now)
 
     def spend_broadcast(
-        self, sender: Node, bits: int, *, radio: dict, kind: EnergyKind, now: float,
+        self, sender: Node, bits: int, *, radio: dict, kind: EnergyKind, now: float | Fraction,
         radius_m: float | None = None, in_flight: bool = False,
     ) -> list[Node]:
         """Debit a broadcast, including live receivers if it was already in flight."""
@@ -94,7 +95,7 @@ class Network:
         return died
 
     def spend_control(
-        self, sender: Node, receiver: Node | None, bits: int, *, radio: dict, now: float,
+        self, sender: Node, receiver: Node | None, bits: int, *, radio: dict, now: float | Fraction,
     ) -> list[Node]:
         """Debit one completed control broadcast or unicast."""
         if receiver is None:
@@ -107,13 +108,13 @@ class Network:
             died.append(receiver)
         return died
 
-    def _spend(self, node: Node, cost: float, kind: EnergyKind, now: float) -> bool:
+    def _spend(self, node: Node, cost: float, kind: EnergyKind, now: float | Fraction) -> bool:
         if node.id == self.sink_id or not node.alive:
             return False
 
         spent = min(node.e_res, cost)
         node.e_res -= spent
-        self.metrics.energy_j[kind] += spent
+        self.metrics.record_energy(kind, spent)
         if node.e_res > 0:
             return False
 

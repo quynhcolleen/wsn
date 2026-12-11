@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from fractions import Fraction
 from statistics import mean
 from typing import TYPE_CHECKING, Literal
 
@@ -26,6 +27,20 @@ class Metrics:
     deaths: int = 0
     fnd_s: float | None = None
     hnd_s: float | None = None
+    fnd_time: Fraction | None = field(default=None, init=False)
+    data_tx_bits: int = 0
+    control_tx_bits: int = 0
+    _energy_roundoff: dict[EnergyKind, float] = field(
+        default_factory=lambda: {"data": 0.0, "ctrl": 0.0}, init=False, repr=False
+    )
+
+    def record_energy(self, kind: EnergyKind, joules: float) -> None:
+        """Use compensated summation so small radio charges survive long runs."""
+        previous = self.energy_j[kind]
+        charge = joules - self._energy_roundoff[kind]
+        total = previous + charge
+        self._energy_roundoff[kind] = (total - previous) - charge
+        self.energy_j[kind] = total
 
     def on_generate(self, pkt: Packet) -> None:
         self.generated += 1
@@ -37,12 +52,13 @@ class Metrics:
     def on_drop(self, reason: str) -> None:
         self.drops[reason] += 1
 
-    def on_node_death(self, now: float, sensor_count: int) -> None:
+    def on_node_death(self, now: float | Fraction, sensor_count: int) -> None:
         self.deaths += 1
         if self.fnd_s is None:
-            self.fnd_s = now
+            self.fnd_time = now if isinstance(now, Fraction) else Fraction(str(now))
+            self.fnd_s = float(now)
         if self.hnd_s is None and 2 * self.deaths >= sensor_count:
-            self.hnd_s = now
+            self.hnd_s = float(now)
 
     @property
     def delivered(self) -> int:

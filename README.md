@@ -2,9 +2,11 @@
 
 Đồ án cuối kỳ môn Mạng máy tính dùng mô phỏng để nghiên cứu cách chọn đường truyền từ các nút cảm biến đến nút thu khi pin dần cạn. Đồ án so sánh bốn phương pháp định tuyến (đường đi ít chặng nhất, MTE, AODV rút gọn và phương pháp dựa trên GEAR) theo tỷ lệ giao gói thành công (PDR), độ trễ, năng lượng tiêu thụ và thời gian đến khi nút đầu tiên hết pin.
 
+[Báo cáo thực nghiệm chi tiết bằng tiếng Việt](REPORT.md)
+
 ## Kế hoạch và tiến độ
 
-**Đã hoàn thành 6/8 sprint. Tiếp theo là Sprint 7.** [Kế hoạch chi tiết theo sprint](plan.md#9-sprint-plan-d1-to-d16)
+**Đã hoàn thành 7/8 sprint.** Báo cáo thực nghiệm đã có. Sprint 8 còn phần slide, luyện bảo vệ và kiểm tra tái lập từ môi trường sạch. [Kế hoạch chi tiết theo sprint](plan.md#9-sprint-plan-d1-to-d16)
 
 - [x] **Sprint 1 (ngày 1–2) — Mô hình năng lượng và cấu hình.** Thiết lập môi trường, cài đặt mô hình năng lượng vô tuyến và bộ đọc cấu hình YAML, chạy kiểm thử và in bảng năng lượng phát theo khoảng cách.
 - [x] **Sprint 2 (ngày 3–4) — Sinh cấu trúc mạng.** Tạo mạng liên thông có thể tái lập theo seed, kiểm thử 100 mạng ở mỗi quy mô 50, 100 và 200 nút, rồi vẽ một mạng mẫu.
@@ -12,8 +14,32 @@
 - [x] **Sprint 4 (ngày 7–8) — MTE và AODV rút gọn.** Cài đặt và kiểm thử hai giao thức, ghi riêng năng lượng điều khiển của AODV và so sánh ba phương pháp đối chứng trên cùng mạng. [Lệnh tái lập và kết quả](plan.md#s4-d7-8-mte-and-aodv)
 - [x] **Sprint 5 (ngày 9–10) — Định tuyến dựa trên GEAR.** Chọn nút chuyển tiếp theo khoảng cách và năng lượng còn lại, xử lý đường cụt, ngăn vòng lặp và ghi lý do mất gói. [Lệnh tái lập và kết quả](plan.md#s5-d9-10-gear-based-core-highest-risk)
 - [x] **Sprint 6 (ngày 11–12) — HELLO và hiệu chỉnh.** Trao đổi pin bằng HELLO có thời gian truyền, kiểm thử cutoff và năng lượng, chạy 320 lượt đo trên năm seed và chốt tham số. [Kết quả và lệnh tái lập](#kết-quả-và-cách-tái-lập-sprint-6)
-- [ ] **Sprint 7 (ngày 13–14) — Thực nghiệm và phân tích.** Chạy 840 lượt đo tuổi thọ và 330 lượt khảo sát α. Đo PDR và độ trễ trên cùng khoảng thời gian, xuất CSV, vẽ biểu đồ và kiểm định theo cặp cùng seed.
-- [ ] **Sprint 8 (ngày 15–16) — Báo cáo và bảo vệ.** Viết báo cáo, làm slide, luyện trả lời câu hỏi và xác nhận có thể tái lập toàn bộ kết quả bằng một lệnh.
+- [x] **Sprint 7 (ngày 13–14) — Thực nghiệm và phân tích.** Hoàn thành 2.430 phép đo trên 30 seed, 21 đối chiếu FND theo cặp, 11 mức α và 9 hình. [Bảng kết quả và dữ liệu](results/sprint7/README.md)
+- [ ] **Sprint 8 (ngày 15–16) — Báo cáo và bảo vệ.** Đã có bản Markdown chi tiết. Còn làm slide, luyện trả lời câu hỏi và xác nhận tái lập từ môi trường sạch. [Báo cáo](REPORT.md)
+
+### Tái lập thực nghiệm Sprint 7
+
+Trên 30 seed mặc định, FND trung bình của GEAR là **1.127,3 s**, của MTE là **457,4 s**. Chênh lệch theo cặp đạt **669,9 s** (KTC 95% từ 579,6 đến 760,2 s). GEAR đạt PDR 99,13% và độ trễ 96,8 ms trên cửa sổ chung. Khảo sát riêng chọn α = 0,1. [Hiệu số FND](results/sprint7/paired_fnd.csv) · [Lưới α](results/sprint7/alpha_selection.csv) · [Bản đồ pin](figures/sprint7/residual_energy.png)
+
+Từ thư mục gốc, chạy lệnh sau để chuẩn bị môi trường và tái lập Sprint 7:
+
+```sh
+make sprint7
+```
+
+Lệnh này chạy so sánh chính, khảo sát α, phân tích theo cặp và dựng hình. Runner mặc định dùng tối đa bốn tiến trình. Có thể xem trước ma trận, chỉ chạy mô phỏng với số tiến trình tùy chọn, hoặc dựng lại thống kê và hình từ CSV:
+
+```sh
+.venv/bin/python -m src.sprint7 plan
+.venv/bin/python -m src.sprint7 run --workers 4
+.venv/bin/python -m src.sprint7 analyze
+```
+
+Bảy kịch bản thay lần lượt số nút (50, 100, 200), vị trí sink (tâm hoặc (110, 50) m), chu kỳ phát (1, 5, 10 s) và pin ban đầu (0,5 hoặc 2 J). Mỗi kịch bản dùng 30 seed 100–129 cho cả bốn giao thức, R = 25 m và α chính = 0,25. Khảo sát độ nhạy riêng dùng 11 mức α cách nhau 0,1. Mỗi tập so sánh có cutoff riêng theo seed: FND sớm nhất của bốn giao thức chính, hoặc của 11 cấu hình GEAR và ba đối chứng trong khảo sát. Cutoff được lưu cả tử số và mẫu số.
+
+Nếu bị ngắt, chạy lại cùng lệnh. Mỗi phép đo hoàn tất có checkpoint kèm checksum trong `results/sprint7/.checkpoints/`. Runner kiểm tra cấu hình, phiên bản mã, seed và cutoff trước khi tái dùng. Để chạy thử mà không ghi vào bộ kết quả chính, dùng `--seeds 100 --scenarios default outside --output-dir /tmp/wsn-pilot`.
+
+Bộ đầy đủ gồm 840 lượt tuổi thọ chính, 330 lượt tuổi thọ khảo sát α, 840 lượt đo chung chính và 420 lượt đo chung khảo sát. Các lượt đối chứng có cùng cấu hình, seed và cutoff có thể dùng chung một phép mô phỏng. Tệp `manifest.json` ghi cấu hình, phiên bản bộ mô phỏng và checksum của hai bảng đo; bước phân tích kiểm tra các checksum trước khi dựng hình.
 
 ### Kết quả và cách tái lập Sprint 6
 
@@ -87,13 +113,13 @@ Tham số `PYTHON` ở lệnh kiểm tra trên chọn Python 3.13.7 trong `.venv
 
 ### Tiêu chí hoàn thành dự án
 
-- [ ] Chạy cả bốn giao thức trên cùng cấu trúc mạng, seed và mô hình năng lượng.
-- [ ] Vượt qua các kiểm thử ở mục 7.6 của kế hoạch và xác nhận tính bảo toàn năng lượng.
-- [ ] Dùng 30 seed cho mỗi cấu hình chính và ghi số seed cùng khoảng tin cậy 95% trên mọi biểu đồ.
-- [ ] Trình bày đầy đủ kết quả khảo sát α và chọn α theo tiêu chí PDR trong kế hoạch.
-- [ ] Nêu các điểm giản lược của AODV và các giả định về kênh truyền, lớp MAC trong báo cáo.
-- [ ] Nêu lý do loại ARPEES trong báo cáo.
-- [ ] Xác minh tài liệu tham khảo hoặc ghi rõ mục nào chưa được xác minh.
+- [x] Chạy cả bốn giao thức trên cùng cấu trúc mạng, seed và mô hình năng lượng.
+- [x] Vượt qua các kiểm thử ở mục 7.6 của kế hoạch và xác nhận tính bảo toàn năng lượng.
+- [x] Dùng 30 seed cho mỗi cấu hình chính và ghi số seed cùng khoảng tin cậy 95% trên mọi biểu đồ.
+- [x] Trình bày đầy đủ kết quả khảo sát α và chọn α theo tiêu chí PDR trong kế hoạch.
+- [x] Nêu các điểm giản lược của AODV và các giả định về kênh truyền, lớp MAC trong báo cáo.
+- [x] Nêu lý do loại ARPEES trong báo cáo.
+- [x] Xác minh tài liệu tham khảo được trích dẫn trong báo cáo.
 - [ ] Ghi lệnh tái lập toàn bộ kết quả trong README.
 
 ## Công nghệ sử dụng
@@ -142,6 +168,7 @@ Gõ `exit` để quay lại shell ban đầu.
 | `make up` | Chạy bước thiết lập nếu cần, sau đó mở Bash với môi trường ảo đã kích hoạt. |
 | `make check` | Chuẩn bị môi trường, kiểm tra các gói phụ thuộc bằng `pip check` và chạy toàn bộ kiểm thử bằng `pytest`. |
 | `make help` hoặc `make` | Hiển thị danh sách lệnh và mô tả ngắn cho từng lệnh. |
+| `make sprint7` | Tiếp tục thí nghiệm 30 seed từ checkpoint, xuất bảng kết quả và vẽ hình. |
 
 Để chọn phiên bản Python khi tạo môi trường ảo lần đầu, dùng `make setup PYTHON=python3.11` hoặc chạy `python3.11 -m src.bootstrap` trực tiếp. Trên Windows, dùng `py -3.11 -m src.bootstrap`.
 

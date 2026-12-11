@@ -48,7 +48,7 @@ def create_protocol(name: str) -> Protocol:
 
 
 def simulate(
-    cfg: dict, net: Network, protocol: Protocol, *, until_s: float | None = None,
+    cfg: dict, net: Network, protocol: Protocol, *, until_s: float | Fraction | None = None,
 ) -> Metrics:
     """Advance a fresh network until the first death or an optional time limit."""
     interval = cfg["send_interval_s"]
@@ -62,17 +62,23 @@ def simulate(
             raise ValueError(f"{name} must be a positive integer")
 
     sensors = [node for node in net.nodes.values() if node.id != net.sink_id]
-    if until_s is not None:
+    if until_s is None:
+        if not any(node.alive and isfinite(node.e_res) for node in sensors):
+            raise ValueError("until_s is required without a live sensor with finite energy")
+        time_limit = inf
+    elif isinstance(until_s, Fraction):
+        if until_s <= 0:
+            raise ValueError("until_s must be a finite, positive number")
+        time_limit = until_s
+    else:
         _positive_number("until_s", until_s)
-    elif not any(node.alive and isfinite(node.e_res) for node in sensors):
-        raise ValueError("until_s is required without a live sensor with finite energy")
+        time_limit = Fraction(str(until_s))
 
     env = SimulationEnvironment()
     metrics = net.metrics
     round_interval = Fraction(str(interval))
     radio_bitrate = Fraction(str(bitrate))
     data_airtime = bits / radio_bitrate
-    time_limit = inf if until_s is None else Fraction(str(until_s))
     radio = {key: cfg["radio"][key] for key in RADIO_FIELDS}
     for node in net.nodes.values():
         node.radio = simpy.Resource(env, capacity=1)
@@ -105,11 +111,12 @@ def simulate(
                 env, simpy.events.NORMAL, delay=size / radio_bitrate, order=completion_order,
             )
             net.now = float(env.now)
+            metrics.control_tx_bits += size
             received = tuple(
                 i for i in (sender.neighbors if receiver is None else [receiver.id])
                 if net.nodes[i].alive
             )
-            for dead in net.spend_control(sender, receiver, size, radio=control_radio, now=net.now):
+            for dead in net.spend_control(sender, receiver, size, radio=control_radio, now=env.now):
                 protocol.on_node_death(net, dead)
         return ControlReceipt(received)
 
@@ -128,8 +135,9 @@ def simulate(
 
         yield ScheduledEvent(env, simpy.events.NORMAL, delay=data_airtime, order=completion_order)
 
-        now = float(env.now)
-        net.now = now
+        now = env.now
+        net.now = float(now)
+        metrics.data_tx_bits += pkt.bits
         sender_died = net.spend_tx(node, receiver, pkt.bits, radio=radio, kind="data", now=now)
         receiver_died = net.spend_rx(receiver, pkt.bits, e_elec=radio["e_elec"], kind="data", now=now)
         if sender_died:
@@ -247,7 +255,8 @@ def _result_row(cfg: dict, seed: int, net: Network) -> dict:
     }
 
 
-def _write_result(path: Path, row: dict) -> None:
+def write_results(path: Path, rows: list[dict]) -> None:
+    """Atomically publish the complete set of result rows."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = None
     try:
@@ -255,9 +264,10 @@ def _write_result(path: Path, row: dict) -> None:
             mode="w", dir=path.parent, encoding="utf-8", newline="", delete=False,
         ) as stream:
             temporary_path = Path(stream.name)
-            writer = csv.DictWriter(stream, fieldnames=list(row), lineterminator="\n")
-            writer.writeheader()
-            writer.writerow(row)
+            if rows:
+                writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
+                writer.writeheader()
+                writer.writerows(rows)
         temporary_path.replace(path)
     finally:
         if temporary_path is not None:
@@ -293,7 +303,7 @@ def main() -> None:
                 route_timeout_s=protocol.route_timeout_s,
             )
             cfg = dict(cfg, aodv=aodv)
-        _write_result(args.output, _result_row(cfg, args.seed, net))
+        write_results(args.output, [_result_row(cfg, args.seed, net)])
     except (OSError, RuntimeError, ValueError) as error:
         parser.error(str(error))
 
