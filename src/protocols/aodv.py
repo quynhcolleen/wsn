@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
 from math import isfinite
@@ -46,6 +47,7 @@ class AODV(Protocol):
         self._pending_discoveries: dict[int, simpy.Process] = {}
         self.rreq_seq = 0
         self.discoveries = 0
+        self.discoveries_by_source: Counter[int] = Counter()
         self.rreq_broadcasts = 0
 
     def setup(self, net: Network) -> None:
@@ -84,6 +86,7 @@ class AODV(Protocol):
         self._pending_discoveries.clear()
         self.rreq_seq = 0
         self.discoveries = 0
+        self.discoveries_by_source.clear()
         self.rreq_broadcasts = 0
 
     def _find_path(
@@ -164,6 +167,7 @@ class AODV(Protocol):
 
         self.rreq_seq += 1
         self.discoveries += 1
+        self.discoveries_by_source[src] += 1
         path = yield from self._find_path(src, env, send_control, stopped)
         if isinstance(path, DiscoveryOutcome):
             return path

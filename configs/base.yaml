@@ -16,8 +16,8 @@ radio:
 
 protocol: gear_lite
 gear_lite:
-  alpha: 0.5
+  alpha: 0.25
   energy_threshold: 0.2
   penalty: 0.2
-  hello_every_rounds: 10
+  hello_every_rounds: 5
   hello_bits: 64
