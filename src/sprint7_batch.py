@@ -76,8 +76,8 @@ def scenario_configs(base, overrides):
     reference.update(overrides)
     reference["protocol"] = "gear_lite"
     reference["gear_lite"]["alpha"] = 0.25
-    validate_config(reference, "Sprint 7")
-    return {name: dict(reference, protocol=name) for name in SUPPORTED_PROTOCOLS}
+    return {name: validate_config(dict(reference, protocol=name), "Sprint 7")
+            for name in SUPPORTED_PROTOCOLS}
 
 
 @dataclass

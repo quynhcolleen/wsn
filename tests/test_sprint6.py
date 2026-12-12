@@ -135,6 +135,7 @@ def test_shared_window_distinguishes_deaths_that_round_to_the_same_float(scenari
 
     assert lifetime["shortest_hop"]["fnd_s"] == lifetime["aodv"]["fnd_s"] == 1.0
     assert lifetime["shortest_hop"]["delivered"] == 1
+    assert lifetime["shortest_hop"]["delay_mean_s"] == 2e-18
     assert window["aodv"]["fnd_s"] == 1.0
     assert window["aodv"]["e_ctrl_j"] == scenario["e0_joule"]
     later = window["shortest_hop"]
@@ -178,6 +179,37 @@ def run_trial_cli(monkeypatch, tmp_path, scenario, *args, stage="final"):
     ])
     main()
     return output
+
+
+@pytest.mark.parametrize("battery", [-0.01, 0, float("inf"), float("nan"), True])
+def test_experiment_config_rejects_invalid_battery(scenario, battery):
+    with pytest.raises(ValueError, match="e0_joule"):
+        configurations(dict(scenario, e0_joule=battery), "final")
+
+
+def test_duplicate_seeds_rejected_before_publication(scenario, tmp_path):
+    output = tmp_path / "results.csv"
+    output.write_bytes(b"previous results\n")
+    with pytest.raises(ValueError, match="distinct"):
+        run_comparison(configurations(scenario, "final"), [0, 0, 1], stage="final", output=output)
+    assert output.read_bytes() == b"previous results\n"
+
+
+def test_flood_cost_averages_source_reachable_components(scenario):
+    # The two sensors reach only the sink. The sink receives without rebroadcasting.
+    cfg = dict(scenario, n_nodes=2, area=[50, 50], sink=[25, 25], protocol="aodv")
+    row = measure(cfg, 7, cutoff=Fraction("5.000768"))
+    assert row["aodv_rreq_broadcasts"] == 2
+    assert row["e_ctrl_j"] == pytest.approx(21.6e-6)
+    assert row["aodv_one_flood_j"] == pytest.approx(10.8e-6)
+
+
+def test_flood_cost_weights_each_source_equally(scenario):
+    # Two sources reach each other, the third can reach only the sink.
+    cfg = dict(scenario, n_nodes=3, area=[50, 50], sink=[25, 25], protocol="aodv")
+    row = measure(cfg, 0, cutoff=Fraction("5.000768"))
+    # Either connected source incurs two TX and two sensor RX. The third incurs one TX.
+    assert row["aodv_one_flood_j"] == pytest.approx((40.8e-6 + 40.8e-6 + 10.8e-6) / 3)
 
 
 def test_trial_cli_resolves_gear_settings_for_baseline_yaml(scenario, tmp_path, monkeypatch):

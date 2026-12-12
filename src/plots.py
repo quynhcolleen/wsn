@@ -36,10 +36,9 @@ def sheet(path, title, panels, groups, labels, table, n, *, bars=False):
         for j, (protocol, (name, color, marker)) in enumerate(PROTOCOLS.items()):
             subset = table.loc[(kind, metric, protocol)].reindex(groups)
             means = subset["mean"].to_numpy(float) * scale
-            lo = means - subset.ci_low.to_numpy(float) * scale
-            hi = subset.ci_high.to_numpy(float) * scale - means
+            # The t intervals are symmetric. Use one half-width per bar, even for a single scenario.
+            errors = (subset.ci_high - subset.ci_low).to_numpy(float) * scale / 2
             position = x + (j - 1.5) * (.19 if bars else .105)
-            errors = np.maximum([lo, hi], 0)
             if bars:
                 ax.bar(position, means, width=.17, color=color, yerr=errors,
                        error_kw={"ecolor": "#303030", "elinewidth": .9, "capsize": 2})

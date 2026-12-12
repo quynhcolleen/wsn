@@ -31,7 +31,7 @@ class Node:
 @dataclass
 class Packet:
     source_id: int
-    generated_at: float
+    generated_at: float | Fraction
     bits: int
     ttl: int
     path: list[int] = field(init=False)

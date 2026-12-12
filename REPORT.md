@@ -23,7 +23,7 @@ k\epsilon_{mp}d^4 & d\ge d_0
 \qquad E_{RX}(k)=k E_{elec}.
 $$
 
-Bộ tham số dùng $E_{elec}=50$ nJ/bit, $\epsilon_{fs}=10$ pJ/bit/m² và $\epsilon_{mp}=0{,}0013$ pJ/bit/m⁴, tương ứng $d_0\approx87{,}7$ m. Một gói 4.000 bit ở 30 m cần 236 µJ để phát và 200 µJ để nhận. Đây là phép tính tay để kiểm tra mô hình. Trong thí nghiệm chính, mọi liên kết dài tối đa 25 m và thuộc nhánh bình phương. Chia một đường dài thành nhiều chặng tiết kiệm chi phí khuếch đại nhưng làm tăng số lần chạy mạch phát và thu. Với $n$ chặng đều trên quãng đường $D$, các cảm biến tiêu hao $nE_{TX}(k,D/n)+(n-1)E_{RX}(k)$ khi sink có nguồn riêng. Vì thế một đường dùng nhiều chặng ngắn cũng có thể tốn năng lượng hơn. [Cấu hình gốc](configs/base.yaml)
+Bộ tham số dùng $E_{elec}=50$ nJ/bit, $\epsilon_{fs}=10$ pJ/bit/m² và $\epsilon_{mp}=0{,}0013$ pJ/bit/m⁴, tương ứng $d_0\approx87{,}7$ m. Một gói 4.000 bit ở 30 m cần 236 µJ để phát và 200 µJ để nhận. Đây là phép tính tay để kiểm tra mô hình. Với $n$ chặng đều trên quãng đường $D$, cảm biến tiêu hao tổng cộng $nE_{TX}(k,D/n)+(n-1)E_{RX}(k)$ khi sink có nguồn riêng. Ở bán kính 25 m, đường thẳng 100 m cần ít nhất bốn chặng. Sổ năng lượng ghi nhận 1,50 mJ cho bốn chặng 25 m và 1,88 mJ cho năm chặng 20 m. Chi phí thêm một lần phát và thu lớn hơn phần tiết kiệm ở mạch khuếch đại. [Cấu hình gốc](configs/base.yaml) · [Phép tính số chặng tối ưu](plan.md#43-optimal-hop-count-analysis)
 
 FND là thời gian mô phỏng khi cảm biến đầu tiên cạn pin, đo bằng giây và bằng số vòng $t/T$. HND là thời điểm ít nhất một nửa cảm biến đã chết. Phép truyền làm cạn pin vẫn hoàn tất. Nút đã chết bị loại khỏi các lần chọn tuyến tiếp theo. Tổng năng lượng chi tính trên cảm biến, tách dữ liệu và điều khiển. Sink có nguồn không giới hạn.
 
@@ -33,7 +33,7 @@ FND là thời gian mô phỏng khi cảm biến đầu tiên cạn pin, đo b�
 |---|---|---|
 | Ít chặng nhất | Duyệt theo chiều rộng từ sink. Mỗi bước đi đến nút có số chặng còn lại giảm một. | Tính tuyến trên đồ thị, chi phí báo hiệu bằng 0. |
 | MTE | Dijkstra với trọng số cạnh bằng năng lượng phát cộng năng lượng thu. Một đường dùng ít năng lượng tức thời vẫn có thể đi qua cùng một nút yếu qua nhiều vòng. | Tính tuyến trên đồ thị, chi phí báo hiệu bằng 0. |
-| AODV rút gọn | Khi nguồn thiếu tuyến còn hạn, phát yêu cầu RREQ. Yêu cầu tới sink tạo đường ngược để trả RREP. Nguồn lưu đường đi trong 300 s. | RREQ quảng bá 192 bit, RREP đơn hướng 160 bit. Cả hai chiếm thời gian radio. |
+| AODV rút gọn | Khi nguồn thiếu tuyến còn hạn, phát yêu cầu RREQ. Sink trả RREP theo đường ngược của yêu cầu đến trước. Nguồn lưu đường đi trong 300 s. | RREQ quảng bá 192 bit, RREP đơn hướng 160 bit. Cả hai chiếm thời gian radio. |
 | GEAR-based | Xếp hạng láng giềng bằng tiến độ về phía sink, pin ước lượng và chi phí đã học. Có thể đi vòng một vùng trống. | Mỗi cảm biến quảng bá HELLO 64 bit sau mỗi 5 vòng. Ước lượng của láng giềng chỉ cập nhật khi nhận xong. |
 
 Với nút hiện tại $i$, láng giềng $j$ và sink $s$, điểm chọn của GEAR là $\alpha d(j,s)/d(i,s)+(1-\alpha)(1-\widehat E_j/E_0)+h_j$. Giá trị thấp hơn được ưu tiên. Tham số chính đã chốt từ đợt thử năm seed là $\alpha=0{,}25$, ngưỡng pin bằng 20% pin ban đầu, mức phạt đi vòng 0,2 và TTL bằng 20 chặng. Khi hai ứng viên ngang hạng, chọn nút gần hơn, sau đó chọn ID nhỏ hơn. [GEAR-based](src/protocols/gear_lite.py) · [MTE](src/protocols/mte.py) · [Ít chặng nhất](src/protocols/shortest_hop.py)
@@ -48,7 +48,7 @@ if still empty, mark this dead end and record a hole drop
 otherwise choose the minimum (score, hop distance, node ID)
 ~~~
 
-AODV giữ cơ chế khám phá theo nhu cầu và tính phí cho từng lần phát, nhận RREQ/RREP. Trong mô hình, số thứ tự đích chưa tham gia đầy đủ vào việc chọn tuyến. Tuyến có thời hạn cố định, bảng đệm lưu theo nguồn, và tuyến đi qua nút chết được vô hiệu hóa trực tiếp. Mô hình bỏ qua sửa tuyến cục bộ, HELLO bảo trì liên kết và gói RERR trên kênh. Những giản lược này ảnh hưởng đến cả thời gian tìm đường lẫn năng lượng điều khiển. [RFC 3561](https://datatracker.ietf.org/doc/html/rfc3561) · [Cài đặt AODV của dự án](src/protocols/aodv.py)
+AODV giữ cơ chế khám phá theo nhu cầu và tính phí cho từng lần phát, nhận RREQ/RREP. Trong mô hình, số thứ tự đích chưa tham gia đầy đủ vào việc chọn tuyến. Tuyến có thời hạn cố định, bảng đệm lưu theo nguồn, và tuyến đi qua nút chết được vô hiệu hóa trực tiếp. Mô hình bỏ qua sửa tuyến cục bộ, HELLO bảo trì liên kết và gói RERR trên kênh. Khi tuyến hết hạn trong lúc gói đang chờ tại nút trung gian, gói có thể rơi với lý do `no_route`. Nếu tuyến thay thế không đi qua nút đang giữ gói cũ, nút đó bỏ gói và giữ nguyên tuyến mới. Những giản lược này ảnh hưởng đến cả thời gian tìm đường lẫn năng lượng điều khiển. [RFC 3561](https://datatracker.ietf.org/doc/html/rfc3561) · [Cài đặt AODV của dự án](src/protocols/aodv.py)
 
 ## 4. Bộ mô phỏng và thiết kế thí nghiệm
 
@@ -155,28 +155,36 @@ Ngưỡng PDR là 98,29%. Có 11/11 mức đủ điều kiện. Trong lưới kh
 
 Dấu sao đánh dấu mức được chọn. Vùng tô là KTC 95% riêng của từng mức. So với α = 0,2, mức α = 0,1 kéo dài FND trung bình thêm khoảng 11 s, đồng thời tăng độ trễ từ 109,3 lên 143,1 ms. Quy tắc lựa chọn ưu tiên tuổi thọ khi PDR đạt ngưỡng và không đặt trần độ trễ. Việc xếp hạng theo trung bình chưa xác lập rằng hai mức α liền kề khác nhau có ý nghĩa thống kê. [Bảng số liệu, KTC và quyết định cho từng mức](results/sprint7/alpha_selection.csv)
 
+### 6.5. Đối chiếu các giả thuyết
+
+- **H1 · Tuổi thọ.** Ở α = 0,25, FND trung bình của GEAR cao hơn cả ba đối chứng trong bảy kịch bản. Cả 21 đối chiếu đều có p sau hiệu chỉnh Holm nhỏ hơn 0,05. Hai lần thua AODV ở mạng 50 nút cho thấy từng mạng vẫn có thể đi ngược xu hướng chung.
+- **H2 · Giao gói.** Trong mạng mặc định, PDR của bốn phương án nằm trong khoảng 99,08–99,29%. Khi sink ở ngoài, GEAR đạt 96,44% và AODV đạt 97,56%. Kênh lý tưởng vẫn có thể có gói dở dang hoặc bị loại theo quy tắc định tuyến.
+- **H3 · Độ trễ.** Ở mạng mặc định, GEAR chậm hơn MTE 23,5 ms mỗi gói giao, nhưng nhanh hơn phương án ít chặng nhất khoảng 1,5 ms. Kết luận về độ trễ phụ thuộc đối chứng được chọn.
+- **H4 · Chi phí AODV.** Giả thuyết bộ nhớ đệm giữ chi phí điều khiển ở mức nhỏ chưa được dữ liệu mặc định ủng hộ. Trước khi kết thúc cửa sổ chung, mỗi nguồn đã tìm tuyến hai lần trên 21 mạng và một lần trên 9 mạng còn lại. Tổng chi điều khiển chiếm 35,8% tổng năng lượng AODV đã dùng trên 30 mạng. Mẫu số ở đây là năng lượng tiêu hao, khác với dung lượng pin ban đầu trong phép ước lượng của kế hoạch. [Số lần tìm tuyến theo nguồn và năng lượng](results/sprint7/measurements.csv)
+
 ## 7. Giới hạn và hướng tiếp theo
 
 Các con số áp dụng cho mạng tĩnh, định vị đã biết, sink có nguồn riêng và phân bố vị trí ban đầu liên thông. Chúng không ước lượng xác suất mất liên thông khi rải cảm biến ngoài thực địa. Trường hợp các luồng cùng gửi theo vòng cũng có thể tạo hàng đợi khác với lưu lượng bất đồng bộ.
 
 Mô hình bỏ qua nhiễu, tranh chấp kênh giữa các nút, nghe lỏm, truyền lại và năng lượng khi radio rỗi. Phần cứng khác có thể thay đổi tỷ lệ giữa chi phí điện tử và khuếch đại, từ đó đổi đường đi ưu tiên của MTE. Việc tính tuyến toàn cục miễn phí của hai đối chứng tĩnh và cơ chế báo hiệu rút gọn của AODV cần được tính đến khi áp dụng kết quả.
 
-FND phản ánh cảm biến yếu nhất. Dừng tại FND giới hạn kết luận về thời điểm mạng phân mảnh, số gói giao sau sự cố hoặc thời gian tới HND. Khi thay một yếu tố mỗi lần, tương tác giữa mật độ, vị trí sink và tải vẫn chưa được ước lượng. Chọn α trên cùng bộ seed dùng để vẽ đường cong cũng tạo lợi thế chọn mẫu cho giá trị đứng đầu. Một bước xác nhận hợp lý là giữ α đã chọn rồi chạy trên các seed mới. Thí nghiệm tiếp theo có thể thêm MAC có va chạm, đo sau FND và hiệu chỉnh mô hình vô tuyến bằng số đo phần cứng.
+**Một gói gặp đường cụt vẫn có thể nằm trong mạng liên thông.** Ở kịch bản sink ngoài, seed 108, gói từ nguồn 22 đến nút 30 lúc 75,272256 s sau khi đã đi qua cả 11 láng giềng của nút này. Quy tắc chống lặp buộc gói dừng với lý do `hole`. GEAR còn gán chi phí học vô hạn cho nút 30, ảnh hưởng đến lựa chọn của các gói sau dù vẫn có đường 30 → 14 → 43 → 87 → 12 → 100 đến sink. Vì vậy, số gói rơi do `hole` phụ thuộc cả vào lịch sử đường đi. Kết quả giữ nguyên quy tắc đã chốt trước đợt đo. [Quy tắc chọn chặng](src/protocols/gear_lite.py) · [Đối chiếu seed 108](SPRINT_REVIEW.md#gear-model-limitation-observed-in-a-published-run)
+
+FND phản ánh cảm biến yếu nhất. Dừng tại FND giới hạn kết luận về thời điểm mạng phân mảnh, số gói giao sau sự cố hoặc thời gian tới HND. Khi thay một yếu tố mỗi lần, tương tác giữa mật độ, vị trí sink và tải vẫn chưa được ước lượng. Chọn α trên cùng bộ seed dùng để vẽ đường cong cũng tạo lợi thế chọn mẫu cho giá trị đứng đầu. Một bước xác nhận hợp lý là giữ α đã chọn rồi chạy trên các seed mới. Thí nghiệm tiếp theo có thể so sánh thêm với GPSR và LEACH đa chặng, bổ sung MAC có va chạm, đo sau FND và hiệu chỉnh mô hình vô tuyến bằng số đo phần cứng.
 
 ## 8. Kiểm chứng và tái lập
 
 Bộ kiểm thử kiểm tra năng lượng phát/thu bằng phép tính tay, đường đi trên chuỗi nút, thời điểm hoàn tất đúng cutoff, phát quảng bá nhiều người nhận, pin cạn, gói còn chờ, bảo toàn gói và khả năng khôi phục từ checkpoint hỏng. Giới hạn sai số tuyệt đối khi so tổng chi năng lượng với mức giảm pin toàn mạng là $10^{-9}$ J. Sổ năng lượng cộng bù sai số riêng cho dữ liệu và điều khiển để tránh tích lũy sai số sau hàng trăm nghìn lần phát/thu. [Kiểm thử mô phỏng](tests/test_simulation.py) · [Kiểm thử theo lô](tests/test_sprint7.py) · [Kiểm thử thống kê](tests/test_sprint7_analysis.py)
 
-Đối chiếu đủ 2.430 dòng cho sai số năng lượng tuyệt đối lớn nhất $8{,}72\times10^{-11}$ J. Cả 154 kiểm thử đều đạt. Tám phép đo của kịch bản pin 2 J, seed 118 cho kết quả giống từng byte khi chạy độc lập tuần tự và song song. Đợt mô phỏng và phân tích dùng 10 tiến trình mất 27 phút 55 giây trên máy thực nghiệm. Chạy lại từ checkpoint tạo lại cả 18 tệp dữ liệu, thống kê, hình và manifest giống từng byte.
+Trong môi trường Linux mới với Python 3.13.7, cả 170 kiểm thử đều đạt. Đối chiếu 320 lượt hiệu chỉnh và 2.430 lượt đo Sprint 7 cho sai số năng lượng tuyệt đối lớn nhất $8{,}72\times10^{-11}$ J. Sau khi trừ thời điểm chính xác rồi mới đổi sang số thực, độ trễ trung bình thay đổi dưới $5\times10^{-14}$ s mỗi lượt. Cả 21 đối chiếu FND và chín hình khớp bản công bố. Chạy lại từ checkpoint tái tạo cả 18 tệp Sprint 7 giống từng byte. [Biên bản kiểm chứng](SPRINT_REVIEW.md#verification-after-corrections)
 
-Từ thư mục gốc, dùng Python 3.11 trở lên để tái lập số liệu và hình. Đợt chạy này dùng Python 3.13.7. Nếu `python3` hệ thống cũ hơn và môi trường `.venv` đã được chuẩn bị, thêm `PYTHON=.venv/bin/python` vào lệnh Make.
+Từ thư mục gốc, dùng Python 3.11 trở lên, Bash và GNU Make. Lệnh sau chuẩn bị môi trường, chạy kiểm thử, tái lập bốn giai đoạn hiệu chỉnh Sprint 6 cùng toàn bộ thí nghiệm và hình Sprint 7 trong `reproduced/`.
 
 ~~~sh
-make sprint7
-make check
+make -j2 reproduce
 ~~~
 
-Để chỉ dựng lại phần phân tích từ CSV đã xuất, chạy `.venv/bin/python -m src.sprint7 analyze`. Lệnh kiểm tra checksum trước khi đọc dữ liệu. Khi chạy lại thí nghiệm, mỗi phép đo hoàn tất có checkpoint gắn với seed, cấu hình, mã nguồn và cutoff. Thay mã mô phỏng sẽ tạo một bộ checkpoint mới. [Phép đo từng lượt](results/sprint7/measurements.csv) · [Bảng thống kê](results/sprint7/summary.csv) · [Phiên bản phân tích và checksum hình](results/sprint7/analysis_manifest.json)
+Để chỉ dựng lại phần phân tích từ CSV vừa xuất, chạy `.venv/bin/python -m src.sprint7 analyze --output-dir reproduced/sprint7`. Lệnh kiểm tra checksum trước khi đọc dữ liệu. Khi chạy lại thí nghiệm, mỗi phép đo Sprint 7 hoàn tất có checkpoint gắn với seed, cấu hình, mã nguồn và thời điểm dừng. Thay mã mô phỏng sẽ tạo một bộ checkpoint mới. [Hướng dẫn tái lập](README.md#tái-lập-toàn-bộ-thực-nghiệm-bằng-một-lệnh) · [Phép đo đã công bố](results/sprint7/measurements.csv) · [Bảng thống kê](results/sprint7/summary.csv) · [Phiên bản phân tích và checksum hình](results/sprint7/analysis_manifest.json)
 
 ## 9. Kết luận
 
@@ -184,6 +192,6 @@ Trong mạng mặc định, GEAR với α = 0,25 kéo dài FND trung bình gấp
 
 ## Tài liệu tham khảo
 
-1. W. B. Heinzelman, A. P. Chandrakasan và H. Balakrishnan (2002). *An Application-Specific Protocol Architecture for Wireless Microsensor Networks*. IEEE Transactions on Wireless Communications. Tham chiếu cho mô hình năng lượng vô tuyến. [Bài báo](https://users.eecs.northwestern.edu/~peters/references/LeachHeinzelman02.pdf)
-2. Y. Yu, R. Govindan và D. Estrin (2001). *Geographical and Energy Aware Routing: A Recursive Data Dissemination Protocol for Wireless Sensor Networks*. Tham chiếu cho tiêu chí định tuyến địa lý kết hợp năng lượng. [Bài báo](https://ics.uci.edu/~dsm/ics280sensor/readings/networks/Estrin_geo-routing01.pdf)
-3. C. Perkins, E. Belding-Royer và S. Das (2003). *Ad hoc On-Demand Distance Vector (AODV) Routing*, RFC 3561. Đặc tả dùng để đối chiếu với các giản lược trong mô phỏng. [RFC 3561](https://datatracker.ietf.org/doc/html/rfc3561)
+1. W. B. Heinzelman, A. P. Chandrakasan và H. Balakrishnan (2002). *An Application-Specific Protocol Architecture for Wireless Microsensor Networks*. IEEE Transactions on Wireless Communications, 1(4). Mô hình vô tuyến ở trang 665, hình 5. [Bài báo](https://users.eecs.northwestern.edu/~peters/references/LeachHeinzelman02.pdf)
+2. Y. Yu, R. Govindan và D. Estrin (2001). *Geographical and Energy Aware Routing: A Recursive Data Dissemination Protocol for Wireless Sensor Networks*. Mục 3.1 và 3.2 mô tả cách chọn chặng và phát tán trong vùng đích. [Bài báo](https://ics.uci.edu/~dsm/ics280sensor/readings/networks/Estrin_geo-routing01.pdf)
+3. C. Perkins, E. Belding-Royer và S. Das (2003). *Ad hoc On-Demand Distance Vector (AODV) Routing*, RFC 3561. Xem mục 6.2 về gia hạn tuyến, 6.9 về HELLO, 6.11 về RERR và 6.12 về sửa tuyến cục bộ. [RFC 3561](https://datatracker.ietf.org/doc/html/rfc3561)
