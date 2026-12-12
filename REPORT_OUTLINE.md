@@ -1,0 +1,737 @@
+# Tổng quan dự án và dàn ý báo cáo chi tiết
+
+Tài liệu gồm hai phần. **Phần A** là bản tổng quan một trang để nắm toàn cảnh dự án. **Phần B** là dàn ý báo cáo, đi từ bức tranh chung xuống chi tiết cài đặt. Với mỗi mục, dàn ý ghi rõ cần viết gì, cần giải thích bản chất ở đâu và nên dùng sơ đồ nào. Các sơ đồ Mermaid trong tài liệu là bản nháp, có thể vẽ lại bằng draw.io hoặc dùng trực tiếp.
+
+**Về tài liệu sẵn có.** [REPORT.md](REPORT.md), slide và [DEFENSE.md](DEFENSE.md) là bản nháp do Codex sinh ra. Chỉ dùng chúng để tham khảo: lấy ý, kiểm tra xem có sót mục nào không. Không chép lại câu chữ hay bố cục. Văn phong của bản cũ rất dày, mỗi câu nhồi nhiều số liệu và ít giải thích, tức là ngược với mục tiêu của dàn ý này. Số liệu phải lấy từ nguồn gốc: [results/sprint7/summary.csv](results/sprint7/summary.csv), [paired_fnd.csv](results/sprint7/paired_fnd.csv), [alpha_selection.csv](results/sprint7/alpha_selection.csv) và các bảng Sprint 6 trong [plan.md](plan.md). Các số chính trong tài liệu này (FND, PDR, số chặng, chỉ số công bằng Jain, năng lượng điều khiển ở kịch bản mặc định, Δ FND, thắng/thua) đã được đối chiếu với CSV.
+
+---
+
+# PHẦN A. TỔNG QUAN DỰ ÁN
+
+## A.1. Bài toán trong một đoạn
+
+Mạng cảm biến không dây (WSN) gồm nhiều nút nhỏ chạy pin. Các nút định kỳ gửi số đo về một trạm thu (sink). Sóng radio của mỗi nút chỉ đi được khoảng 25 m, vì vậy gói tin ở xa phải được **chuyển tiếp qua nhiều chặng** (multi-hop). Các nút gần sink phải chuyển tiếp gói tin của cả mạng nên hết pin trước. Khi vòng nút này chết, sink bị cô lập dù các nút ở xa vẫn còn nhiều pin. Hiện tượng này gọi là **hố năng lượng** (energy hole). Đề tài 15 yêu cầu cài đặt một giao thức định tuyến, mô hình hóa năng lượng phát/thu và việc mất kết nối khi nút cạn pin, rồi so sánh với các giao thức cơ sở (baseline).
+
+## A.2. Câu hỏi nghiên cứu
+
+> Nếu mỗi nút chọn chặng kế tiếp dựa trên **cả khoảng cách tới sink lẫn pin còn lại của láng giềng**, mạng có sống lâu hơn (tính đến khi nút đầu tiên chết, FND) không? Cái giá phải trả về tỷ lệ phân phát gói tin (PDR), độ trễ và năng lượng mỗi gói tin là bao nhiêu?
+
+## A.3. Bốn giao thức được so sánh
+
+| Giao thức | Vai trò | Ý tưởng một câu | Tương tự trong mạng máy tính |
+|---|---|---|---|
+| Ít chặng nhất (shortest-hop) | Cơ sở (baseline) | Đi theo đường có ít chặng nhất, tính bằng BFS từ sink | RIP (chi phí = số chặng) |
+| MTE | Cơ sở, có xét năng lượng | Đi theo đường tốn ít năng lượng phát + thu nhất, tính bằng Dijkstra | OSPF với trọng số cạnh = năng lượng |
+| AODV rút gọn | Cơ sở, định tuyến theo yêu cầu (on-demand) | Khi chưa có tuyến thì phát tràn RREQ, sink trả RREP | AODV (RFC 3561), bản lược bớt |
+| GEAR-based | **Đề xuất** | Chọn láng giềng gần sink hơn và còn nhiều pin, có học để tránh đường cụt | Định tuyến địa lý (GPSR/GEAR) |
+
+## A.4. Cách làm
+
+Nhóm tự viết **bộ mô phỏng sự kiện rời rạc** bằng Python (SimPy, NetworkX, NumPy). Cả bốn giao thức chạy trên **cùng topology, cùng seed và cùng mô hình năng lượng**.
+
+```mermaid
+flowchart LR
+    CFG["Cấu hình YAML<br/>(N, sink, T, E0, R...)"] --> TOPO["Sinh topology<br/>liên thông theo seed"]
+    TOPO --> SIM["Bộ mô phỏng sự kiện<br/>(SimPy)"]
+    PROTO["Giao thức định tuyến<br/>SH / MTE / AODV / GEAR"] --> SIM
+    RADIO["Mô hình năng lượng<br/>vô tuyến (LEACH)"] --> SIM
+    SIM --> MET["Chỉ số:<br/>PDR, trễ, năng lượng, FND"]
+    MET --> CSV["CSV mỗi lượt chạy"]
+    CSV --> STAT["Thống kê theo cặp<br/>30 seed, CI 95%, Holm"]
+    STAT --> FIG["Bảng và hình<br/>trong báo cáo"]
+```
+
+**Quy mô thí nghiệm.** Có 7 kịch bản (mặc định và 6 biến thể đổi từng yếu tố: số nút, vị trí sink, chu kỳ gửi, pin ban đầu), 4 giao thức và 30 seed. Khảo sát thêm 11 mức trọng số α của GEAR. Tổng cộng có 2.430 phép đo.
+
+## A.5. Kết quả chính
+
+- Ở mạng mặc định (100 nút, sink ở tâm, T = 5 s, E0 = 0,5 J), GEAR có FND trung bình **1127,3 s**. Giao thức cơ sở tốt nhất là MTE với **457,4 s**, tức GEAR sống lâu hơn **2,46 lần**. GEAR thắng trên 30/30 seed.
+- GEAR có FND cao hơn giao thức cơ sở mạnh nhất trong **cả 7 kịch bản**, p sau hiệu chỉnh Holm < 0,05.
+- Cái giá: mỗi gói tin đi thêm khoảng 0,3 chặng, tốn thêm khoảng 0,13 mJ và chậm hơn MTE khoảng 23,5 ms. PDR thấp hơn MTE khoảng 0,17 điểm phần trăm.
+- Lý do GEAR sống lâu hơn: tải chuyển tiếp được **chia đều** hơn (chỉ số Jain 0,600 so với 0,333 của MTE), nên không có nút nào bị vắt kiệt sớm.
+- AODV tốn khoảng 36% năng lượng cho bản tin điều khiển do tuyến hết hạn và phải phát tràn lại.
+- Khi đưa sink ra ngoài vùng, lợi thế của GEAR giảm mạnh, còn 57,7 s so với AODV, và PDR thấp hơn 1,1 điểm phần trăm.
+
+## A.6. Sản phẩm trong repo
+
+| Thành phần | Vị trí |
+|---|---|
+| Kế hoạch và đặc tả kỹ thuật | [plan.md](plan.md) |
+| Mã nguồn bộ mô phỏng | [src/](src/) (giao thức trong [src/protocols/](src/protocols/)) |
+| Kiểm thử (170 test) | [tests/](tests/) |
+| Dữ liệu và thống kê | [results/sprint7/](results/sprint7/) |
+| Hình | [figures/sprint7/](figures/sprint7/) |
+| Bản nháp báo cáo, slide, kịch bản bảo vệ (Codex sinh, chỉ để tham khảo) | [REPORT.md](REPORT.md), [slides.pptx](slides.pptx), [DEFENSE.md](DEFENSE.md) |
+| Tái lập toàn bộ | `make -j2 reproduce` |
+
+---
+
+# PHẦN B. DÀN Ý BÁO CÁO CHI TIẾT
+
+## Mục lục dự kiến của báo cáo
+
+Đây là tên mục dùng trong báo cáo chính thức. Tiêu đề trong dàn ý bên dưới có thể dài hơn và kèm ký hiệu 🔍 ✂️ để chỉ dẫn cách viết, nhưng số mục giữ nguyên.
+
+**Phần mở đầu**
+- Tóm tắt
+- Mục lục
+- Danh mục hình
+- Danh mục bảng
+- Danh mục từ viết tắt
+
+**Chương 1. Giới thiệu**
+- 1.1. Mạng cảm biến không dây
+- 1.2. Vấn đề hố năng lượng
+- 1.3. Mục tiêu và câu hỏi nghiên cứu
+- 1.4. Đóng góp của đề tài
+- 1.5. Lý do không sử dụng ARPEES
+- 1.6. Bố cục báo cáo
+
+**Chương 2. Cơ sở lý thuyết**
+- 2.1. Định tuyến đa chặng
+- 2.2. Mô hình năng lượng vô tuyến bậc nhất
+- 2.3. Số chặng tối ưu
+- 2.4. Tuổi thọ mạng
+- 2.5. Các chỉ số đánh giá
+
+**Chương 3. Bốn giao thức định tuyến**
+- 3.1. Khung chung và quy tắc tie-break
+- 3.2. Ít chặng nhất (Shortest-hop)
+- 3.3. Năng lượng truyền tối thiểu (MTE)
+- 3.4. AODV rút gọn
+- 3.5. GEAR-based – giao thức đề xuất
+  - 3.5.1. Từ GEAR gốc đến phiên bản của dự án
+  - 3.5.2. Hàm chi phí
+  - 3.5.3. Thuật toán chọn chặng kế tiếp
+  - 3.5.4. Cơ chế HELLO và ước lượng pin
+  - 3.5.5. Chi phí học và xử lý đường cụt
+- 3.6. So sánh tổng hợp
+
+**Chương 4. Bộ mô phỏng**
+- 4.1. Lý do tự xây dựng bộ mô phỏng
+- 4.2. Các giả định mô hình
+- 4.3. Kiến trúc phần mềm
+- 4.4. Mô phỏng sự kiện rời rạc
+- 4.5. Vòng đời một gói tin
+- 4.6. Ghi nhận năng lượng
+- 4.7. Thứ tự xử lý sự kiện cùng thời điểm
+- 4.8. Sinh topology và tính tái lập
+- 4.9. Kiểm chứng bộ mô phỏng
+
+**Chương 5. Thiết kế thí nghiệm**
+- 5.1. Các kịch bản
+- 5.2. Tinh chỉnh tham số
+- 5.3. Hai cửa sổ đo
+- 5.4. Phương pháp thống kê theo cặp
+- 5.5. Khảo sát trọng số α
+- 5.6. Quy mô thí nghiệm
+
+**Chương 6. Kết quả và thảo luận**
+- 6.1. Kết quả trên mạng mặc định
+- 6.2. So sánh trên bảy kịch bản
+- 6.3. Ảnh hưởng của từng yếu tố
+- 6.4. Năng lượng, cân bằng tải và bản đồ pin
+- 6.5. Chi phí điều khiển của AODV
+- 6.6. Độ nhạy theo α
+- 6.7. Đối chiếu các giả thuyết
+
+**Chương 7. Hạn chế và hướng phát triển**
+
+**Chương 8. Kết luận**
+
+**Tài liệu tham khảo**
+
+**Phụ lục**
+- A. Bảng tham số
+- B. Các phép tính tay
+- C. Mã giả bốn giao thức
+- D. Chi tiết thứ tự sự kiện
+- E. Kết quả tinh chỉnh tham số (Sprint 6)
+- F. Hướng dẫn tái lập thí nghiệm
+- G. Bảng thuật ngữ Việt–Anh
+
+## B.0. Nguyên tắc viết
+
+**Báo cáo phải tự đứng được.** Không giả định người đọc đã biết trước khái niệm nào. Mỗi thuật ngữ được định nghĩa ngắn ở lần đầu xuất hiện, kể cả những từ có vẻ cơ bản như next hop, phát tràn hay AODV. Vì vậy:
+
+1. **Định nghĩa trước khi dùng.** Khi một ý tưởng có điểm tương đồng với giao thức khác (ví dụ shortest-hop và RIP cùng tính chi phí theo số chặng), có thể nêu điểm tương đồng đó để dễ hình dung. Tuy nhiên, phép so sánh chỉ bổ trợ, không thay cho phần giải thích.
+2. **Giải thích bản chất trước công thức.** Mỗi công thức cần một câu trực giác ("nó đo cái gì, tại sao lại có dạng này") và một ví dụ số tính tay.
+3. **Chỉ đào sâu ở chỗ quyết định kết quả.** Có ba chỗ cần đào sâu: (a) mô hình năng lượng và lý do định tuyến nhiều chặng, (b) hàm chi phí và thuật toán chọn chặng của GEAR, (c) cách đo công bằng (hai cửa sổ đo, so sánh theo cặp). Những chỗ còn lại nên viết gọn.
+4. **Mỗi chương mở bằng câu hỏi mà chương đó trả lời và kết bằng 2–3 ý cần nhớ.**
+5. **Mỗi kết quả được viết theo ba bước:** Quan sát → Cơ chế giải thích → Hệ quả.
+
+Ký hiệu trong dàn ý:
+- 🔍 **Đào sâu**: cần giải thích kỹ, có ví dụ số hoặc sơ đồ.
+- ✂️ **Đơn giản hóa**: nêu ý chính, chi tiết đưa vào phụ lục hoặc dẫn link.
+- 📊 Sơ đồ hoặc hình nên có.
+- 💡 Bản chất hoặc trực giác cần truyền đạt.
+
+**Độ dài gợi ý:** 25–35 trang, chưa kể phụ lục.
+
+---
+
+## Tóm tắt (½ trang)
+
+- Một câu nêu bối cảnh: WSN chạy pin, gửi dữ liệu về sink qua nhiều chặng.
+- Một câu nêu vấn đề: nút gần sink chết trước, gọi là hố năng lượng.
+- Một câu nêu cách làm: tự xây dựng bộ mô phỏng, so sánh 4 giao thức trên 7 kịch bản và 30 seed.
+- Hai câu nêu kết quả: GEAR sống lâu gấp 2,46 lần MTE ở mạng mặc định, đổi lại tốn thêm khoảng 0,13 mJ và 23,5 ms mỗi gói tin. Cả 7 kịch bản đều có ý nghĩa thống kê.
+- Một câu nêu giới hạn: kênh lý tưởng, mạng tĩnh, đo đến FND.
+
+---
+
+## Danh mục từ viết tắt (1 trang)
+
+Đặt ngay sau phần tóm tắt, trước chương 1, xếp theo thứ tự chữ cái. Trong thân bài, mỗi từ viết tắt vẫn phải được viết đầy đủ ở lần đầu xuất hiện, ví dụ "tỷ lệ phân phát gói tin (PDR)". Bảng này chỉ để tra cứu lại, không thay cho định nghĩa trong bài. Trước khi nộp, cần rà lại bảng: thêm từ mới phát sinh khi viết và xóa từ không còn dùng.
+
+| Viết tắt | Tiếng Anh đầy đủ | Nghĩa tiếng Việt |
+|---|---|---|
+| AODV | Ad hoc On-Demand Distance Vector | Định tuyến vectơ khoảng cách theo yêu cầu cho mạng không hạ tầng |
+| ARPEES | *(tra nguyên văn trong tài liệu đề bài)* | Giao thức được đề bài gợi ý, không dùng trong dự án (xem 1.5) |
+| BFS | Breadth-First Search | Duyệt đồ thị theo chiều rộng |
+| CI | Confidence Interval | Khoảng tin cậy (ví dụ CI 95%) |
+| CSV | Comma-Separated Values | Tệp dữ liệu dạng bảng, phân tách bằng dấu phẩy |
+| FIFO | First In, First Out | Hàng đợi vào trước ra trước |
+| FND | First Node Dies | Thời điểm nút cảm biến đầu tiên cạn pin |
+| GEAR | Geographical and Energy Aware Routing | Định tuyến dựa trên vị trí địa lý và năng lượng |
+| GPSR | Greedy Perimeter Stateless Routing | Định tuyến địa lý tham lam, đi vòng theo chu vi khi gặp vùng trống |
+| HND | Half of the Nodes Dead | Thời điểm một nửa số nút cảm biến đã cạn pin |
+| LEACH | Low-Energy Adaptive Clustering Hierarchy | Giao thức phân cụm thích nghi năng lượng thấp, nguồn của mô hình năng lượng vô tuyến |
+| MAC | Medium Access Control | Điều khiển truy nhập môi trường truyền |
+| MTE | Minimum Transmission Energy | Định tuyến theo năng lượng truyền tối thiểu |
+| OSPF | Open Shortest Path First | Giao thức định tuyến trạng thái liên kết (chỉ dùng khi so sánh) |
+| PDR | Packet Delivery Ratio | Tỷ lệ phân phát gói tin thành công |
+| PHY | Physical layer | Tầng vật lý |
+| RERR | Route Error | Bản tin báo lỗi tuyến của AODV |
+| RFC | Request for Comments | Tài liệu đặc tả chuẩn của IETF |
+| RIP | Routing Information Protocol | Giao thức định tuyến vectơ khoảng cách (chỉ dùng khi so sánh) |
+| RREP | Route Reply | Bản tin trả lời tuyến của AODV |
+| RREQ | Route Request | Bản tin yêu cầu tuyến của AODV |
+| RX | Receive | Thu (ví dụ $E_{RX}$: năng lượng thu) |
+| SH | Shortest-hop | Giao thức ít chặng nhất (ký hiệu trong bảng và hình) |
+| SI | Système International d'unités | Hệ đơn vị đo quốc tế (J, m, s) |
+| TTL | Time To Live | Số chặng tối đa một gói tin được đi trước khi bị hủy |
+| TX | Transmit | Phát (ví dụ $E_{TX}$: năng lượng phát) |
+| WSN | Wireless Sensor Network | Mạng cảm biến không dây |
+
+Ký hiệu toán học như $E_{elec}$, $\epsilon_{fs}$, $d_0$, $\alpha$, $\theta$, $E_0$, $R$, $T$ không đưa vào bảng này. Nếu cần, có thể làm thêm một **bảng ký hiệu** riêng, đặt ngay sau bảng viết tắt hoặc ở đầu chương 2.
+
+---
+
+## Chương 1. Giới thiệu (2–3 trang)
+
+> **Chương này trả lời:** vấn đề là gì, vì sao quan trọng và báo cáo làm gì?
+
+### 1.1. Mạng cảm biến không dây là gì
+- Định nghĩa ngắn kèm ví dụ ứng dụng: giám sát môi trường, nông nghiệp, cháy rừng.
+- 💡 **WSN khác mạng có dây hoặc Wi-Fi thông thường ở ba điểm.** Nên trình bày bằng bảng so sánh:
+
+  | | Mạng LAN/Internet | WSN |
+  |---|---|---|
+  | Nguồn điện | Điện lưới | Pin, không thay được |
+  | Mục tiêu tối ưu | Thông lượng, trễ | **Tuổi thọ**, năng lượng |
+  | Mẫu lưu lượng | Bất kỳ ↔ bất kỳ | Mọi nút → một sink (convergecast) |
+  | Phạm vi liên kết | Dài (cáp, Wi-Fi) | Ngắn (vài chục mét) → phải đi nhiều chặng |
+
+### 1.2. Vấn đề hố năng lượng 🔍
+- 📊 **Hình minh họa**: sink ở tâm, các vòng đồng tâm. Mũi tên từ vòng ngoài dồn vào vòng trong. Vòng trong tô đỏ để chỉ nút "kiệt sức".
+- 💡 Bản chất: mọi gói tin đều phải đi qua vòng nút sát sink. Nút ở vòng 1 vừa gửi gói tin của mình vừa chuyển tiếp gói tin của mọi nút phía sau. Ví dụ minh họa từ dữ liệu: nút bận nhất trong vòng quanh sink chuyển tiếp **27 gói tin mỗi vòng**, trong khi nút ở ngoài trung bình chỉ khoảng **0,64 gói tin** ([plan.md §4.7](plan.md#47-illustrative-numbers-not-results)).
+- Phân biệt **hai nguồn mất cân bằng** ([plan.md §3](plan.md#3-background-in-brief)):
+  - Do cấu trúc: nút gần sink chắc chắn phải gánh nhiều hơn. Không tránh được.
+  - Do cách chọn đường: nhiều nút cùng chọn một "cha". Giao thức có thể khắc phục điểm này, và đây là chỗ GEAR can thiệp.
+
+### 1.3. Mục tiêu và câu hỏi nghiên cứu
+- Nêu đề bài 15 (tham số khảo sát, tiêu chí đánh giá).
+- Câu hỏi nghiên cứu (như A.2).
+- Bốn giả thuyết H1–H4 ([plan.md §1.3](plan.md#13-research-question-and-hypotheses)). Nhấn mạnh rằng đây là **giả thuyết để kiểm tra**, không phải kết luận.
+
+### 1.4. Đóng góp
+- Một bộ mô phỏng có kiểm chứng (bảo toàn năng lượng, tái lập từng byte).
+- Một biến thể GEAR cho convergecast về sink cố định.
+- Một so sánh theo cặp trên 30 seed và 7 kịch bản.
+
+### 1.5. Lý do không dùng ARPEES (✂️ ba câu)
+Đề bài chỉ cho phép dùng ARPEES khi có tài liệu rõ ràng và kiểm chứng được. Nhóm không tìm thấy đặc tả đủ để cài đặt và đối chiếu độc lập, vì vậy chọn GEAR.
+
+### 1.6. Bố cục báo cáo
+Một đoạn ngắn hoặc sơ đồ dòng chảy các chương.
+
+---
+
+## Chương 2. Cơ sở lý thuyết (5–6 trang)
+
+> **Chương này trả lời:** năng lượng tiêu hao ra sao khi truyền một gói tin, vì sao phải đi nhiều chặng, và đo "tuổi thọ" và "chất lượng" bằng cách nào?
+
+### 2.1. Định tuyến đa chặng (✂️ ngắn nhưng đủ định nghĩa)
+- Định nghĩa ngắn các khái niệm sẽ dùng trong báo cáo: chặng (hop), chặng kế tiếp (next hop), bảng định tuyến, phát tràn (flooding), định tuyến chủ động (proactive, tính tuyến trước) và định tuyến theo yêu cầu (on-demand, chỉ tìm tuyến khi cần). Mỗi khái niệm một hai câu, có thể kèm một hình nhỏ.
+- 💡 Trong WSN, mỗi nút chỉ cần trả lời một câu hỏi: **"gửi gói tin này cho láng giềng nào?"** Cả bốn giao thức khác nhau ở cách trả lời câu hỏi đó.
+
+### 2.2. Mô hình năng lượng vô tuyến bậc nhất 🔍
+Đây là nền tảng của toàn bộ báo cáo, cần giải thích kỹ.
+
+- 📊 **Sơ đồ khối** (dựa theo hình 5 bài LEACH):
+
+  ```mermaid
+  flowchart LR
+      subgraph TX["Nút phát"]
+        A["k bit"] --> B["Mạch điện tử phát<br/>k·E_elec"]
+        B --> C["Bộ khuếch đại<br/>k·ε·d^n"]
+      end
+      C -- "khoảng cách d" --> D
+      subgraph RX["Nút thu"]
+        D["Mạch điện tử thu<br/>k·E_elec"] --> E["k bit"]
+      end
+  ```
+
+- Công thức $E_{TX}(k,d)$, $E_{RX}(k)$ và ngưỡng $d_0$.
+- 💡 **Giải thích từng hạng tử:**
+  - $kE_{elec}$: chi phí "bật máy" để xử lý mỗi bit (điều chế, lọc). Chi phí này không phụ thuộc khoảng cách và **cả bên phát lẫn bên thu đều phải trả**.
+  - $k\epsilon d^2$ hoặc $k\epsilon d^4$: năng lượng khuếch đại để tín hiệu đi xa. Tín hiệu suy hao theo bình phương khoảng cách khi đi trong không gian tự do, và suy hao nhanh hơn (mũ 4) khi đi xa và có phản xạ mặt đất.
+  - $d_0 \approx 87{,}7$ m là điểm chuyển giữa hai chế độ. Với R = 25 m, mạng luôn ở chế độ $d^2$, nên chỉ cần nói ngắn gọn về $d^4$.
+- **Ví dụ tính tay**: k = 4000 bit, d = 30 m → điện tử 200 µJ, khuếch đại 36 µJ, tổng $E_{TX}$ = 236 µJ, $E_{RX}$ = 200 µJ. Một nút chuyển tiếp tốn **436 µJ cho mỗi gói tin**.
+- 💡 **Điều cần nhớ:** ở cự ly ngắn, phần điện tử chiếm khoảng 85% chi phí. Điều này giải thích vì sao MTE và shortest-hop gần giống nhau (xem 2.3).
+- Bảng tham số: $E_{elec}$, $\epsilon_{fs}$, $\epsilon_{mp}$, k và nguồn trích dẫn.
+
+### 2.3. Đi bao nhiêu chặng là tối ưu? 🔍 (vừa phải)
+- Đặt câu hỏi: gửi thẳng 100 m hay chia thành nhiều chặng ngắn?
+- Biểu thức năng lượng cho n chặng đều: $nE_{TX}(k,D/n)+(n-1)E_{RX}(k)$ (sink không tốn pin).
+- **Ví dụ**: với 100 m và R = 25 m, 4 chặng × 25 m tốn 1,50 mJ, còn 5 chặng × 20 m tốn 1,88 mJ.
+- 💡 Bản chất: thêm một chặng thì phải trả thêm một lần $E_{elec}$ phát và một lần $E_{elec}$ thu (400 µJ). Phần khuếch đại tiết kiệm được nhỏ hơn nhiều. **Ở cự ly ngắn, ít chặng thường đồng nghĩa với ít năng lượng.**
+- ✂️ Phần chứng minh khoảng cách chặng tối ưu liên tục bằng $d_0$ nên đưa vào phụ lục.
+- 📊 Có thể vẽ đồ thị năng lượng theo số chặng n với D = 100 m.
+
+### 2.4. Tuổi thọ mạng
+- Định nghĩa **FND** (nút đầu tiên chết), **HND** (một nửa số nút chết), và **vòng** = t / T.
+- 💡 Vì sao chọn FND làm chỉ số chính: đề bài yêu cầu, và FND nhạy với nút yếu nhất nên phơi bày đúng hố năng lượng. Khi nút đầu tiên chết, thường đó là nút gần sink, và mạng bắt đầu mất kết nối.
+- Quy ước: phép truyền làm cạn pin vẫn hoàn tất, sau đó nút bị loại khỏi định tuyến.
+
+### 2.5. Các chỉ số đánh giá
+Trình bày dạng bảng gồm định nghĩa, ý nghĩa trực giác và cách đọc:
+
+| Chỉ số | Định nghĩa | Trực giác |
+|---|---|---|
+| PDR | gói tin tới sink / gói tin đã tạo (kể cả gói tin đang chờ) | Mạng có giao được hàng không? |
+| Độ trễ đầu-cuối | trung bình (t nhận − t tạo) của gói tin đã giao | Gồm thời gian phát và **xếp hàng** ở từng chặng |
+| Năng lượng / gói tin giao | tổng năng lượng / số gói tin giao | Công bằng khi PDR các giao thức khác nhau |
+| Chỉ số công bằng Jain | $(\sum x)^2 / (N\sum x^2)$ với x là năng lượng đã tiêu của mỗi nút | Bằng 1 nếu mọi nút tiêu như nhau, càng nhỏ càng lệch |
+| Tỷ lệ bit điều khiển / dữ liệu | | Chi phí "quản lý" của giao thức |
+
+- 💡 Với chỉ số Jain, nên kèm ví dụ nhỏ: 4 nút tiêu (1, 1, 1, 1) cho J = 1; 4 nút tiêu (4, 0, 0, 0) cho J = 0,25.
+
+> **Điều cần nhớ chương 2:** (1) Ở cự ly ngắn, mỗi chặng tốn chủ yếu chi phí điện tử, cả bên phát lẫn bên thu. (2) Tuổi thọ được quyết định bởi nút **bị dùng nhiều nhất**, không phải năng lượng trung bình.
+
+---
+
+## Chương 3. Bốn giao thức định tuyến (7–9 trang, trọng tâm)
+
+> **Chương này trả lời:** mỗi giao thức chọn chặng kế tiếp như thế nào, và vì sao cách chọn đó ảnh hưởng đến tuổi thọ?
+
+### 3.1. Khung chung và quy tắc tie-break (✂️)
+- Mọi giao thức cài cùng một giao diện: `setup`, `next_hop`, `prepare_route`, `on_node_death`, `on_round` ([src/protocols/base.py](src/protocols/base.py)).
+- 📊 Sơ đồ các điểm gọi (hook) mà bộ mô phỏng kích hoạt trong giao thức: khi bắt đầu, mỗi vòng, mỗi lần gửi gói tin, khi có nút chết.
+- **Quy tắc tie-break chung** (xử lý khi hai ứng viên ngang nhau): chọn nút gần hơn, rồi đến ID nhỏ hơn. Mục đích là để khác biệt giữa các giao thức đến từ ý tưởng định tuyến, không phải từ cách tie-break.
+
+### 3.2. Ít chặng nhất (Shortest-hop)
+- Ý tưởng: BFS từ sink gán cho mỗi nút "số chặng tới sink". Next hop là láng giềng có số chặng nhỏ hơn 1.
+- 📊 Hình minh họa các lớp BFS: sink ở lớp 0, láng giềng ở lớp 1, ... Mũi tên đi từ lớp k xuống lớp k−1.
+- Mã giả ngắn (đã có trong [plan.md §5.1](plan.md#51-shortest-hop)).
+- 💡 Bản chất: giống RIP. Vì nút nào cũng chọn láng giềng gần nhất trong lớp dưới, **một vài nút ở lớp 1 bị rất nhiều nút chọn**, tạo điểm nóng.
+- Giả định: tính toàn cục và **miễn phí** (không có bản tin điều khiển), tính lại khi có nút chết. Cần nêu rõ đây là lợi thế không thực tế dành cho giao thức cơ sở.
+
+### 3.3. MTE (Minimum Transmission Energy)
+- Ý tưởng: Dijkstra từ sink với trọng số cạnh $w(i,j) = E_{TX}(k,d_{ij}) + E_{RX}(k)$.
+- 💡 Vì sao trọng số phải có $E_{RX}$: nếu chỉ dùng $d^2$, chia nhỏ chặng luôn làm tổng $d^2$ giảm, khiến MTE chọn rất nhiều chặng ngắn, trái với thực tế. Đây là lỗi kinh điển cần nêu ([plan.md §5.2](plan.md#52-mte)).
+- 💡 **Vì sao MTE gần giống shortest-hop?** Do 2.3: ở R = 25 m, ít chặng đã gần như rẻ nhất. Dù vậy, với cùng số chặng, MTE vẫn chọn đường khác nhau. Ví dụ seed 7: MTE giữ nguyên số chặng cho cả 100 nguồn nhưng đổi đường cho 40 nguồn. Nút 21 chết đầu tiên trong cả hai trường hợp, nhưng nó chuyển tiếp cho 26 nguồn với shortest-hop và chỉ 14 nguồn với MTE ([plan.md §S4](plan.md#s4-d7-8-mte-and-aodv)).
+- Điểm yếu: **tĩnh**. MTE không nhìn pin còn lại, nên vẫn dồn tải lên cùng một nút qua nhiều vòng.
+
+### 3.4. AODV rút gọn 🔍 (vừa phải)
+Cách viết đề xuất: **trình bày AODV chuẩn trước**, sau đó dùng bảng để nêu những gì đã được lược bớt. Như vậy người đọc biết bản rút gọn được so với cái gì.
+
+- **AODV chuẩn theo RFC 3561, tóm tắt:** RREQ phát tràn, RREP trả theo đường ngược, số thứ tự đích, RERR, HELLO, sửa tuyến cục bộ.
+- 📊 **Sơ đồ tuần tự (sequence diagram)** một lần tìm tuyến:
+
+  ```mermaid
+  sequenceDiagram
+      participant S as Nguồn S
+      participant A as Nút A
+      participant B as Nút B
+      participant K as Sink
+      Note over S: Chưa có tuyến còn hạn
+      S->>A: RREQ (quảng bá, 192 bit)
+      S->>B: RREQ (quảng bá)
+      A->>K: RREQ (phát lại, mỗi nút phát 1 lần)
+      B-->>K: RREQ (đến sau, bị bỏ qua)
+      Note over K: Chọn đường của RREQ đến trước
+      K->>A: RREP (đơn hướng, 160 bit)
+      A->>S: RREP
+      Note over S: Lưu tuyến S→A→K, hết hạn sau 300 s
+      S->>A: DATA
+      A->>K: DATA
+  ```
+
+- 📊 **Lưu đồ xử lý tại nguồn**: có tuyến còn hạn? Có → gửi theo next hop. Không → giải phóng radio, tìm tuyến, rồi xếp hàng lại.
+- **Bảng "chuẩn và rút gọn"**:
+
+  | Cơ chế | RFC 3561 | Dự án |
+  |---|---|---|
+  | Số thứ tự đích | Đầy đủ | Không tham gia chọn tuyến |
+  | Thời hạn tuyến | Gia hạn khi đang dùng | Cố định 300 s |
+  | RERR | Gói tin trên kênh | Xóa trực tiếp tuyến qua nút chết, không tốn năng lượng |
+  | HELLO duy trì liên kết | Có | Không |
+  | Sửa tuyến cục bộ | Có | Không |
+
+- Chi phí: một lần quảng bá RREQ ở R = 25 m tốn khoảng 10,8 µJ phát và 9,6 µJ thu cho **mỗi láng giềng**. Một lần phát tràn toàn mạng 100 nút tốn khoảng 15–17 mJ.
+- 💡 Bản chất của định tuyến theo yêu cầu: chỉ tốn chi phí khi cần, nhưng **mỗi lần cần thì tốn rất nhiều** vì cả mạng phải nghe. Tuyến cố định 300 s hết hạn khoảng t ≈ 305 s nên mọi nguồn phát tràn lại, và đây là nguồn gốc của 36% năng lượng điều khiển (sẽ thấy ở chương 6).
+- Hiện tượng `no_route`: tuyến hết hạn khi gói tin đang nằm ở nút trung gian. Nên ghi nhận đây là hạn chế đã quan sát được của bản rút gọn.
+
+### 3.5. GEAR-based, giao thức đề xuất 🔍🔍 (trọng tâm nhất)
+Cách viết: **trực giác → hàm chi phí → ví dụ số → thuật toán đầy đủ → cơ chế HELLO → xử lý đường cụt.**
+
+#### 3.5.1. Từ GEAR gốc đến phiên bản của dự án
+- GEAR gốc (Yu, Govindan, Estrin 2001) kết hợp khoảng cách và năng lượng, có "chi phí học" (learned cost) để đi vòng vùng trống, và phát tán tới một **vùng** đích.
+- Dự án giữ phần chọn chặng, bỏ phần phát tán trong vùng vì đích ở đây là **một sink cố định**.
+- 💡 Trực giác: nút i chỉ nhìn láng giềng, ưu tiên nút **gần sink hơn** (để gói tin tiến về đích) nhưng **tránh nút sắp hết pin** (để cân bằng tải).
+
+#### 3.5.2. Hàm chi phí
+$$c_i(j)=\underbrace{\alpha\frac{d(j,s)}{d(i,s)}}_{\text{tiến độ}}+\underbrace{(1-\alpha)\Big(1-\frac{\hat E_j}{E_0}\Big)}_{\text{mức kiệt pin}}+\underbrace{h_j}_{\text{chi phí học}}$$
+
+- Giải thích từng hạng tử và **vì sao chuẩn hóa**: cả hai hạng tử đều nằm trong [0, 1] nên có thể cộng với nhau, và α trở thành "núm vặn" cân bằng giữa hai mục tiêu.
+- Hai trường hợp biên: **α = 1** cho định tuyến địa lý tham lam thuần (giống GPSR không có chế độ chu vi); **α = 0** chỉ chọn nút nhiều pin nhất trong các nút gần sink hơn.
+- 📊 **Ví dụ số** (nên đưa vào báo cáo). Nút i cách sink 40 m, α = 0,25, E0 = 0,5 J:
+
+  | Láng giềng | d(j, s) | Pin ước lượng | Tiến độ | Kiệt pin | c (α = 0,25) | c (α = 1) |
+  |---|---|---|---|---|---|---|
+  | A | 20 m | 0,50 J | 0,25·0,50 = 0,125 | 0,75·0 = 0 | **0,125** | 0,50 |
+  | B | 30 m | 0,50 J | 0,1875 | 0 | 0,1875 | 0,75 |
+  | C | 15 m | 0,15 J | 0,094 | 0,75·0,7 = 0,525 | 0,619 | **0,375** |
+
+  → Với α = 0,25, GEAR chọn **A** và tránh C dù C gần sink nhất, vì C sắp cạn pin. Với α = 1, thuật toán chọn C, giống định tuyến tham lam. Ví dụ này cho thấy rõ "cân bằng tải" diễn ra thế nào.
+
+#### 3.5.3. Thuật toán chọn chặng kế tiếp
+- 📊 **Lưu đồ** (theo đúng [src/protocols/gear_lite.py](src/protocols/gear_lite.py)):
+
+  ```mermaid
+  flowchart TD
+      S([Gói tin tại nút i]) --> U["usable = láng giềng còn sống,<br/>gói tin chưa đi qua"]
+      U --> C["closer = usable gần sink hơn i<br/>và chi phí học h hữu hạn"]
+      C --> ST["strong = closer có pin ước lượng ≥ θ·E0"]
+      ST --> Q1{strong rỗng?}
+      Q1 -- Không --> PICK
+      Q1 -- Có --> Q2{closer rỗng?}
+      Q2 -- Không --> PICK2["Dùng closer<br/>(chấp nhận nút yếu)"] --> PICK
+      Q2 -- Có --> DET["Đi vòng: dùng usable<br/>h[i] += PENALTY"]
+      DET --> Q3{usable rỗng?}
+      Q3 -- Không --> PICK
+      Q3 -- Có --> HOLE["h[i] = ∞<br/>Bỏ gói tin, lý do 'hole'"]
+      PICK["Chọn min theo<br/>(chi phí c, khoảng cách, ID)"] --> E([Gửi cho j])
+  ```
+
+- 💡 Giải thích **thứ tự ưu tiên ba tầng**: ưu tiên nút khỏe và gần sink hơn; nếu không có thì chấp nhận nút yếu nhưng vẫn tiến về đích; chỉ khi bế tắc mới đi lùi. Ghi chú quyết định thiết kế từ Sprint 5: nếu đi vòng ngay khi thiếu nút khỏe thì có nhiều gói tin rơi do TTL và hole ở α thấp, nên phải thêm tầng giữa.
+- **Chống lặp**: tập `visited` trong gói tin cùng TTL = 20.
+
+#### 3.5.4. Cơ chế HELLO, nguồn của ước lượng pin
+- Vấn đề: nút i **không thể biết** pin thật của láng giềng j, nó chỉ biết con số j quảng bá lần gần nhất.
+- Cơ chế: cứ mỗi H = 5 vòng, mọi cảm biến quảng bá HELLO 64 bit chứa pin hiện tại. Láng giềng chỉ cập nhật $\hat E_j$ **khi đã nhận xong** gói tin.
+- 📊 **Dòng thời gian (timeline)**: vòng 5 j chụp pin 0,40 J → HELLO chờ trong hàng đợi → phát 0,256 ms → i cập nhật $\hat E_j$ = 0,40. Đến vòng 9, pin thật của j là 0,31 J nhưng i vẫn dùng 0,40.
+- 💡 Bản chất là **đánh đổi độ mới của thông tin và chi phí**. H nhỏ cho thông tin mới hơn nhưng tốn năng lượng điều khiển; H lớn thì ngược lại. Dẫn số liệu Sprint 6: H = 5/10/20 cho FND lần lượt 1000/885/660 s, với chi phí điều khiển (control overhead) chỉ 0,07/0,03/0,016 J.
+- Chi phí một HELLO: 3,6 µJ phát và 3,2 µJ cho mỗi láng giềng thu. **Rẻ hơn RREQ khoảng 3 lần** và chỉ phát định kỳ.
+
+#### 3.5.5. Chi phí học và đường cụt (✂️ vừa phải)
+- `h[i]` tăng thêm PENALTY khi i phải đi vòng, và đặt bằng ∞ khi i là ngõ cụt hoàn toàn.
+- 📊 Hình nhỏ minh họa "túi cụt": một nút không có láng giềng nào gần sink hơn.
+- Nêu trước hạn chế sẽ bàn ở chương 7: h = ∞ là vĩnh viễn, nên có thể chặn một nút mà thực ra vẫn còn đường tới sink (seed 108).
+
+### 3.6. So sánh tổng hợp
+Bảng [plan.md §5.5](plan.md#55-comparison), mở rộng thêm cột "thông tin cần có" và "điểm yếu chính":
+
+| | Shortest-hop | MTE | AODV | GEAR |
+|---|---|---|---|---|
+| Thông tin cần | Đồ thị | Đồ thị + khoảng cách | Không | Vị trí + pin láng giềng |
+| Bản tin điều khiển | Không (giả định) | Không (giả định) | RREQ/RREP | HELLO |
+| Dùng pin còn lại | Không | Không | Không | **Có** |
+| Điểm yếu | Điểm nóng | Tĩnh, vẫn điểm nóng | Tốn phát tràn | Đường dài hơn, ước lượng cũ |
+
+> **Điều cần nhớ chương 3:** ba giao thức cơ sở chọn đường theo **cấu trúc** (số chặng hoặc năng lượng một gói tin), còn GEAR chọn theo **trạng thái** (pin còn lại). Đó là lý do duy nhất để kỳ vọng GEAR cân bằng tải tốt hơn.
+
+---
+
+## Chương 4. Bộ mô phỏng (5–6 trang)
+
+> **Chương này trả lời:** kết quả được tạo ra bằng công cụ gì, công cụ đó mô hình hóa những gì và bỏ qua những gì, và vì sao có thể tin nó?
+
+### 4.1. Vì sao tự viết bộ mô phỏng (✂️ một đoạn)
+NS-3 và OMNeT++ có MAC/PHY chi tiết nhưng nặng và khó kiểm soát việc ghi nhận năng lượng. Bộ mô phỏng tự viết nhỏ, mọi phép trừ năng lượng đi qua một chỗ duy nhất, và có thể chạy 2.430 lượt trong khoảng 28 phút.
+
+### 4.2. Giả định mô hình
+Bảng gồm giả định, ý nghĩa và hệ quả đối với kết quả:
+- MAC lý tưởng: không va chạm, không mất gói tin ngẫu nhiên.
+- Nút và sink tĩnh. Sink có năng lượng vô hạn.
+- Unicast: chỉ nút nhận trả $E_{RX}$, không có overhearing (nút khác không thu gói tin không gửi cho mình). Broadcast: mọi láng giềng còn sống trả $E_{RX}$ một lần.
+- Vị trí đã biết.
+- Không tính năng lượng khi radio rỗi.
+
+### 4.3. Kiến trúc phần mềm
+- 📊 **Sơ đồ khối module**:
+
+  ```mermaid
+  flowchart TB
+      subgraph Core["Lõi mô phỏng"]
+        R["radio.py<br/>E_TX, E_RX"] --> N["network.py<br/>Node, Packet, topology,<br/>bộ đếm năng lượng"]
+        N --> RUN["run.py<br/>vòng lặp sự kiện SimPy"]
+        T["timing.py<br/>thứ tự sự kiện"] --> RUN
+        P["protocols/<br/>base, shortest_hop, mte,<br/>aodv, gear_lite"] --> RUN
+        RUN --> M["metrics.py<br/>PDR, trễ, năng lượng, FND"]
+      end
+      CFG["config.py + base.yaml"] --> N
+      subgraph Exp["Thí nghiệm"]
+        S6["sprint6.py<br/>tinh chỉnh 5 seed"]
+        B7["sprint7_batch.py<br/>chạy song song, checkpoint"]
+        A7["sprint7_analysis.py<br/>thống kê, manifest"]
+        PL["plots.py<br/>hình với CI 95%"]
+      end
+      M --> S6
+      M --> B7 --> A7 --> PL
+  ```
+
+- Mô tả mỗi module bằng một dòng.
+
+### 4.4. Mô phỏng sự kiện rời rạc là gì 🔍
+- 💡 Bản chất: thời gian không chạy đều theo từng tích tắc mà **nhảy thẳng tới sự kiện kế tiếp** trong một hàng đợi ưu tiên theo thời gian. Ví dụ: "lúc 5,000 s nút 3 bắt đầu phát; lúc 5,016 s gói tin tới nút 7".
+- SimPy cung cấp ba khái niệm: **process** (một gói tin đang di chuyển), **timeout** (chờ 16 ms phát xong), **Resource** (radio của mỗi nút, dung lượng 1, hàng đợi FIFO).
+- 💡 Vì sao radio là `Resource(capacity=1)`: một nút chỉ phát được một gói tin tại một thời điểm. Khi nhiều gói tin dồn về nút gần sink, chúng phải **xếp hàng**. Đây chính là nguồn gốc của độ trễ tăng ở điểm nóng.
+- **Ví dụ thời gian**: gói tin 4000 bit ở 250 kbit/s cần 16 ms mỗi chặng. Đi 4 chặng khi radio rảnh mất 64 ms (đây cũng là một kiểm thử).
+
+### 4.5. Vòng đời một gói tin 🔍
+- 📊 **Lưu đồ** (theo hàm `forward` trong [src/run.py](src/run.py)):
+
+  ```mermaid
+  flowchart TD
+      G(["Đầu vòng: mỗi cảm biến còn sống<br/>tạo 1 gói tin 4000 bit"]) --> Q["Xin radio của nút hiện tại<br/>(xếp hàng FIFO)"]
+      Q --> CUT{Đã tới cutoff<br/>hoặc FND?}
+      CUT -- Có --> PEND([Gói tin tính là 'đang chờ'])
+      CUT -- Không --> AL{Nút còn sống?}
+      AL -- Không --> DD([Rơi: dead])
+      AL -- Có --> DIS{Giao thức cần<br/>tìm tuyến? AODV}
+      DIS -- Có --> WAIT["Giải phóng radio, chờ RREQ/RREP"] --> Q
+      DIS -- Không --> NH["Chọn next hop<br/>(ngay lúc sẵn sàng phát)"]
+      NH --> NONE{Có next hop?}
+      NONE -- Không --> DR(["Rơi: hole / no_route"])
+      NONE -- Có --> AIR["Phát trong k/bitrate = 16 ms"]
+      AIR --> EN["Trừ E_TX bên phát, E_RX bên thu<br/>(bộ đếm 'data')"]
+      EN --> TTL["TTL−1, ghi vào path và visited"]
+      TTL --> OUT{Nút nhận là?}
+      OUT -- Sink --> OK([Giao thành công, ghi độ trễ])
+      OUT -- Đã chết --> DD
+      OUT -- TTL = 0 --> TT([Rơi: ttl])
+      OUT -- Cảm biến sống --> Q
+  ```
+
+- 💡 Điểm tinh tế: next hop được chọn **lúc nút sẵn sàng phát**, không phải lúc gói tin vào hàng. Như vậy giao thức luôn dùng trạng thái mới nhất, chẳng hạn khi có nút vừa chết trong lúc gói tin đang chờ.
+
+### 4.6. Ghi nhận năng lượng 🔍
+- 📊 **Lưu đồ hàm trừ năng lượng chung** `_spend` ([src/network.py](src/network.py)): Có phải sink hoặc nút đã chết? → bỏ qua. Ngược lại trừ `min(pin, chi phí)`, ghi vào bộ đếm `data` hoặc `ctrl`. Nếu pin ≤ 0 → đánh dấu chết, ghi thời điểm, báo cho giao thức.
+- 💡 **Vì sao tập trung một chỗ**: mọi phép phát, thu, quảng bá của cả dữ liệu lẫn điều khiển đều đi qua một hàm. Nhờ đó có thể kiểm tra **định luật bảo toàn**: $\sum (E_0 - E_{res}) = \text{bộ đếm data} + \text{bộ đếm ctrl}$, sai số < $10^{-9}$ J. Thực đo sai số lớn nhất là $8{,}72\times10^{-11}$ J.
+- Bảng quy tắc tính phí: unicast dữ liệu, unicast RREP, broadcast RREQ/HELLO, gói tin tới sink.
+
+### 4.7. Thứ tự sự kiện cùng thời điểm (✂️ ý chính trong bài, chi tiết đưa vào phụ lục)
+- Vấn đề: lúc t = 230,064 s có thể vừa có gói tin phát xong, vừa có nút chết, vừa bắt đầu vòng mới. Thứ tự xử lý ảnh hưởng tới kết quả.
+- Quy tắc (theo [src/timing.py](src/timing.py)): **(1)** hoàn tất các phép phát, **(2)** ghi nhận kết quả gói tin (giao, rơi), **(3)** bắt đầu công việc mới.
+- Thời gian lưu bằng phân số (`Fraction`) để tránh sai số dấu phẩy động làm đảo thứ tự hai sự kiện gần nhau.
+
+### 4.8. Sinh topology và tính tái lập
+- Rải N nút đều trên 100 × 100 m, nối cạnh nếu d ≤ R. Kiểm tra liên thông; nếu không liên thông thì sinh lại, tối đa 100 lần.
+- 📊 Sơ đồ tách seed:
+
+  ```mermaid
+  flowchart LR
+      SEED["seed (vd: 100)"] --> SS["SeedSequence(seed).spawn(2)"]
+      SS --> T1["Luồng 0: vị trí nút<br/>(topology)"]
+      SS --> T2["Luồng 1: lưu lượng và<br/>quyết định giao thức"]
+      T1 --> SAME["Cùng seed ⇒ cùng topology<br/>cho cả 4 giao thức"]
+  ```
+
+- 💡 Vì sao phải tách luồng: nếu dùng chung, một giao thức tiêu thụ thêm số ngẫu nhiên sẽ làm topology của các giao thức khác đi, và phép so sánh mất công bằng.
+- 📊 Hình topology mẫu: [figures/sample_topology.png](figures/sample_topology.png).
+- Số láng giềng kỳ vọng xấp xỉ $\pi R^2 N / A^2$: khoảng 9,8 / 19,6 / 39,3 với N = 50 / 100 / 200.
+
+### 4.9. Kiểm chứng bộ mô phỏng 🔍 (trả lời câu hỏi "có tin được không?")
+Bảng kiểm thử: tên test, kỳ vọng tính tay, kết quả.
+- Radio: 236 µJ ở 30 m; hai nhánh công thức bằng nhau tại $d_0$; $E_{TX}$ tăng đơn điệu.
+- Hai nút, một gói tin: năng lượng = $E_{TX}+E_{RX}$; gửi tới sink chỉ tốn $E_{TX}$.
+- Chuỗi thẳng: đi đúng thứ tự, trễ 64 ms cho 4 chặng.
+- Bảo toàn năng lượng; không có vòng lặp; PDR = 1 khi pin vô hạn.
+- Tái lập: cùng seed cho CSV giống từng byte.
+- Tổng cộng **170 test đạt**. Chạy lại toàn bộ cho 2.430 dòng khớp bản công bố.
+
+> **Điều cần nhớ chương 4:** bộ mô phỏng mô hình hóa đúng những gì đề bài yêu cầu (năng lượng phát/thu, chết do cạn pin, xếp hàng) và bỏ qua MAC thực. Độ tin cậy đến từ phép tính tay, định luật bảo toàn và tính tái lập.
+
+---
+
+## Chương 5. Thiết kế thí nghiệm (3–4 trang)
+
+> **Chương này trả lời:** đo những gì, bao nhiêu lần, và làm sao để phép so sánh công bằng?
+
+### 5.1. Kịch bản
+- Bảng 7 kịch bản: mặc định cùng 6 biến thể đổi một yếu tố (N = 50/200, sink ngoài (110, 50), T = 1/10 s, E0 = 2 J).
+- 💡 Vì sao **đổi từng yếu tố** thay vì tổ hợp đầy đủ: tổ hợp đầy đủ cần 4.320 lượt, còn thiết kế này cần 840. Cái giá là không đo được tương tác giữa các yếu tố (nêu ở chương 7).
+
+### 5.2. Tinh chỉnh tham số trước khi đo (✂️)
+- Sprint 6 dùng 5 seed (0–4) để chọn α = 0,25, θ = 0,2, PENALTY = 0,2, H = 5, TTL = 20. Sau đó **chốt code (code freeze)**.
+- 💡 Vì sao dùng seed khác (100–129) cho đợt đo chính: tránh "học thuộc" bộ seed dùng để chỉnh tham số.
+
+### 5.3. Hai cửa sổ đo 🔍 (chỗ dễ gây thắc mắc nhất)
+- Vấn đề: giao thức A chết ở 400 s, giao thức B chết ở 1100 s. So sánh PDR thế nào cho công bằng?
+- 📊 **Hình dòng thời gian**:
+
+  ```text
+  Lượt 1 – tuổi thọ (mỗi giao thức chạy tới FND riêng)
+    SH    |=========|                          FND = 352 s
+    MTE   |============|                       FND = 457 s
+    AODV  |==========|                         FND = 399 s
+    GEAR  |==============================|     FND = 1127 s
+
+  Lượt 2 – cửa sổ chung (dựng lại cùng mạng, dừng ở FND sớm nhất)
+    cả 4  |=========|  ← cutoff = min(FND)  → đo PDR, trễ, năng lượng/gói tin
+  ```
+
+- 💡 Bản chất: **FND** lấy từ lượt 1 vì đo "sống được bao lâu". **PDR, trễ, năng lượng** lấy từ lượt 2 vì đo "phục vụ tốt thế nào trong cùng một khoảng thời gian". Nếu đo PDR tới FND riêng, giao thức sống lâu phải gánh giai đoạn mạng đã yếu, nên bị thiệt.
+- Gói tin đang chờ lúc dừng vẫn tính vào mẫu số PDR. Vì vậy, dù kênh lý tưởng, PDR vẫn nhỏ hơn 1.
+
+### 5.4. Thống kê theo cặp 🔍 (trực giác, không cần công thức nặng)
+- 💡 **Vì sao so sánh theo cặp**: có topology "dễ" (FND của mọi giao thức đều cao) và topology "khó". Lấy hiệu GEAR − giao thức cơ sở **trên cùng seed** sẽ triệt tiêu độ khó của topology, chỉ giữ lại tác động của giao thức. Có thể so sánh với việc đo cân nặng trước/sau ăn kiêng trên cùng một người.
+- 30 seed là 30 đơn vị độc lập. CI 95% tính bằng t với 29 bậc tự do.
+- **Hiệu chỉnh Holm** cho 21 phép so sánh (3 giao thức cơ sở × 7 kịch bản). 💡 Làm càng nhiều phép thử thì càng dễ gặp kết quả "có ý nghĩa" do ngẫu nhiên, Holm siết ngưỡng để bù lại.
+- Wilcoxon là kiểm tra phụ khi phân phối hiệu lệch mạnh (|độ lệch| > 1).
+- 📊 Sơ đồ quy trình: CSV đo → ghép cặp theo seed → hiệu số → t-test, CI → Holm → bảng.
+
+### 5.5. Khảo sát α
+- 11 mức từ 0 đến 1, bước 0,1, trên mạng mặc định.
+- Quy tắc chọn **đặt trước**: PDR ≥ PDR của giao thức cơ sở tốt nhất − 1 điểm %; trong các mức đạt, chọn FND cao nhất; nếu hòa thì chọn PDR cao hơn, rồi α nhỏ hơn.
+
+### 5.6. Quy mô và tài nguyên (✂️)
+Bảng số lượt chạy: 1.170 lượt tuổi thọ và 1.260 lượt cửa sổ chung, tổng 2.430. Chạy song song 10 tiến trình, có checkpoint để chạy tiếp khi bị ngắt, mất khoảng 28 phút.
+
+---
+
+## Chương 6. Kết quả và thảo luận (7–9 trang)
+
+> **Chương này trả lời:** câu hỏi nghiên cứu ở chương 1, kèm giải thích cơ chế cho mỗi quan sát.
+
+Mỗi mục trình bày theo khuôn: **Bảng hoặc hình → Quan sát → Cơ chế → Hệ quả.**
+
+### 6.1. Mạng mặc định
+- Bảng 4 giao thức: FND riêng (s và vòng), PDR, độ trễ, số chặng, năng lượng mỗi gói tin, kèm CI 95%. Dựng từ `summary.csv` (lọc `family=main`, `scenario=default`; FND lấy `run_kind=lifetime`, các chỉ số khác lấy `common_window`). Nên tách thành hai bảng nhỏ ("sống bao lâu" và "phục vụ thế nào") để khớp với hai cửa sổ đo ở 5.3.
+- Quan sát: GEAR 1127 s so với MTE 457 s; 30/30 seed thắng; PDR chênh −0,165 điểm %.
+- 💡 **Cơ chế** (quan trọng nhất của báo cáo): GEAR đi trung bình 2,49 chặng so với 2,21 của MTE, nên **tổng** năng lượng cao hơn. Tuy vậy tải được rải ra nhiều nút chuyển tiếp hơn (Jain 0,600 so với 0,333), nên **nút bị dùng nhiều nhất** chết muộn hơn. Đây là minh họa trực tiếp cho kết luận ở 2.4: tuổi thọ do nút yếu nhất quyết định, không phải tổng năng lượng.
+
+### 6.2. Bảy kịch bản và mức độ chắc chắn
+- Bảng 7 dòng với Δ FND, CI, thắng/hòa/thua, p Holm.
+- 📊 [figures/sprint7/paired_fnd.png](figures/sprint7/paired_fnd.png).
+- Lưu ý: ở mạng 50 nút, GEAR thua trên 2/30 seed (thua cả ba giao thức cơ sở trên hai seed này). Xu hướng chung không đảm bảo mọi mạng đều như vậy. Nếu có thời gian, nên mở hai seed đó ra xem nguyên nhân, vì đây là một điểm thảo luận có giá trị mà bản nháp cũ chưa khai thác.
+
+### 6.3. Ảnh hưởng của từng yếu tố
+Mỗi yếu tố viết một tiểu mục ngắn, kèm một hình và một câu giải thích cơ chế:
+- **Mật độ N** ([nodes.png](figures/sprint7/nodes.png)): mạng thưa có ít đường thay thế để cân bằng tải; mạng dày có nhiều láng giềng hơn nhưng nhiều gói tin hơn dồn về sink.
+- **Vị trí sink** ([sink.png](figures/sprint7/sink.png)) 🔍: số chặng tăng từ 2,49 lên 4,38. Sink nằm ở mép nên chỉ có "nửa vòng" nút sát sink, ít đường vào hơn và GEAR khó cân bằng tải. Đây là kịch bản đánh đổi rõ nhất (PDR −1,12 điểm %).
+- **Chu kỳ T** ([interval.png](figures/sprint7/interval.png)): tính theo **vòng**, FND gần như không đổi (226,8 / 225,5 / 225,4). 💡 Năng lượng mỗi vòng không phụ thuộc T vì không tính năng lượng rỗi. Đổi T chỉ kéo giãn thời gian thực. Đây là kết quả kiểm chứng mô hình rất đẹp.
+- **Pin E0** ([battery.png](figures/sprint7/battery.png)): pin gấp 4 lần cho FND gấp 4,14 lần, gần tuyến tính như kỳ vọng.
+
+### 6.4. Năng lượng, cân bằng tải và bản đồ pin
+- Bảng năng lượng dữ liệu/điều khiển, Jain, độ lệch chuẩn pin, dựng từ `summary.csv` (cửa sổ chung, kịch bản mặc định).
+- 📊 [residual_energy.png](figures/sprint7/residual_energy.png): hình duy nhất cho thấy phân bố pin theo vị trí. Chênh lệch màu khá nhẹ (xem ghi chú ở B.1), nên cần hướng dẫn người đọc cách đọc hình: ô nào tối nghĩa là gì, hàng dưới là gì.
+- 📊 [energy.png](figures/sprint7/energy.png), [routing.png](figures/sprint7/routing.png).
+
+### 6.5. Chi phí điều khiển của AODV
+- AODV dùng 2,626 J cho điều khiển, khoảng 36% tổng năng lượng.
+- 💡 Cơ chế: tuyến hết hạn cố định sau 300 s → mỗi nguồn phát tràn lại → 100 nguồn × khoảng 16 mJ ≈ 1,6 J cho mỗi đợt. Nối lại với 3.4.
+- Phân biệt hai mẫu số: 6–7% **pin ban đầu** (ước lượng trong plan) và 36% **năng lượng đã tiêu**.
+
+### 6.6. Độ nhạy theo α
+- Bảng 11 mức và 📊 [alpha.png](figures/sprint7/alpha.png).
+- 💡 Đọc đường cong: α nhỏ thì ưu tiên pin nên đi vòng nhiều, FND cao, trễ cao (207,6 ms ở α = 0). α lớn thì gần tham lam theo khoảng cách nên trễ thấp, FND thấp. Khu vực α ≈ 0,1–0,3 là vùng tối ưu.
+- Quy tắc chọn ra α = 0,1. Mức 0,25 của so sánh chính đã được chốt **trước** đợt đo. Các mức liền kề không khác nhau có ý nghĩa thống kê.
+
+### 6.7. Đối chiếu giả thuyết
+Bảng H1–H4 với các cột: giả thuyết, kết quả, **ủng hộ / bác bỏ / ủng hộ một phần**, bằng chứng.
+- H1 ủng hộ. H2 ủng hộ ở mạng mặc định, ngoại lệ là sink ngoài. H3 phụ thuộc giao thức cơ sở (chậm hơn MTE nhưng nhanh hơn SH). H4 **bị bác bỏ** (36%, không nhỏ). Nên nhấn mạnh rằng bác bỏ giả thuyết cũng là một kết quả có giá trị.
+
+> **Điều cần nhớ chương 6:** GEAR đổi một ít năng lượng và độ trễ trên mỗi gói tin để lấy thời gian sống dài hơn nhiều lần, nhờ cân bằng tải. Lợi thế lớn nhất khi sink ở giữa và nhỏ nhất khi sink ở mép.
+
+---
+
+## Chương 7. Hạn chế và hướng phát triển (1,5–2 trang)
+
+Nhóm theo ba loại:
+1. **Mô hình**: kênh lý tưởng (không va chạm, không overhearing, không truyền lại, không năng lượng rỗi); mạng tĩnh; sink vô hạn; tham số LEACH có thể khác phần cứng thật; hai giao thức cơ sở tĩnh được tính tuyến miễn phí; AODV rút gọn.
+2. **Giao thức GEAR**: chi phí học h = ∞ là vĩnh viễn. 📊 Ví dụ seed 108: nút 30 bị đánh dấu ngõ cụt dù vẫn còn đường 30 → 14 → 43 → 87 → 12 → sink.
+3. **Thí nghiệm**: dừng ở FND nên không biết diễn biến sau đó (HND không quan sát được lần nào); thiết kế đổi từng yếu tố bỏ qua tương tác; chọn α trên cùng seed vẽ đường cong gây thiên lệch chọn mẫu, nên cần xác nhận lại trên seed mới.
+
+**Hướng phát triển:** so sánh với GPSR và LEACH đa chặng, thêm MAC có va chạm, đo sau FND, cho chi phí học suy giảm theo thời gian, hiệu chỉnh tham số bằng số đo phần cứng.
+
+---
+
+## Chương 8. Kết luận (½ trang)
+- Trả lời trực tiếp câu hỏi nghiên cứu bằng 3–4 câu và các con số chính.
+- Một câu về giới hạn phạm vi kết luận.
+
+---
+
+## Tài liệu tham khảo
+Ba nguồn đã kiểm chứng ([plan.md §14](plan.md#14-references)): Heinzelman và cộng sự 2002 (LEACH), Yu–Govindan–Estrin 2001 (GEAR), RFC 3561 (AODV). Chỉ thêm nguồn khác sau khi đã tự kiểm tra.
+
+---
+
+## Phụ lục
+- **A. Bảng tham số đầy đủ** từ [configs/base.yaml](configs/base.yaml).
+- **B. Các phép tính tay**: $E_{TX}$ ở 30 m, chi phí RREQ/HELLO, khoảng cách chặng tối ưu $d_0$, số láng giềng kỳ vọng.
+- **C. Mã giả đầy đủ** của bốn giao thức.
+- **D. Chi tiết thứ tự sự kiện** và lý do dùng `Fraction`.
+- **E. Kết quả tinh chỉnh Sprint 6** (các bảng trong [plan.md §S6](plan.md#s6-d11-12-hello-trial-runs-tune-and-freeze)).
+- **F. Hướng dẫn tái lập**: `make -j2 reproduce`, cấu trúc thư mục kết quả.
+- **G. Bảng thuật ngữ Việt–Anh** cho các thuật ngữ không viết tắt (các từ viết tắt đã có trong danh mục ở đầu báo cáo): sink, hop, next hop, convergecast, energy hole, learned cost, control overhead, seed.
+
+---
+
+## B.1. Danh sách hình và sơ đồ cần chuẩn bị
+
+| # | Hình / sơ đồ | Chương | Trạng thái |
+|---|---|---|---|
+| 1 | Minh họa hố năng lượng (vòng đồng tâm) | 1.2 | Cần vẽ |
+| 2 | Sơ đồ khối mô hình radio | 2.2 | Nháp Mermaid ở trên |
+| 3 | Năng lượng theo số chặng (D = 100 m) | 2.3 | Cần vẽ (matplotlib) |
+| 4 | Lớp BFS của shortest-hop | 3.2 | Cần vẽ |
+| 5 | Sơ đồ tuần tự RREQ/RREP | 3.4 | Nháp Mermaid ở trên |
+| 6 | Lưu đồ chọn chặng của GEAR | 3.5.3 | Nháp Mermaid ở trên |
+| 7 | Ví dụ số 3 láng giềng (hình kèm bảng) | 3.5.2 | Cần vẽ |
+| 8 | Dòng thời gian HELLO (ước lượng cũ) | 3.5.4 | Cần vẽ |
+| 9 | Sơ đồ khối kiến trúc phần mềm | 4.3 | Nháp Mermaid ở trên |
+| 10 | Lưu đồ vòng đời gói tin | 4.5 | Nháp Mermaid ở trên |
+| 11 | Lưu đồ trừ năng lượng `_spend` | 4.6 | Cần vẽ |
+| 12 | Sơ đồ tách seed | 4.8 | Nháp Mermaid ở trên |
+| 13 | Topology mẫu | 4.8 | Có: [sample_topology.png](figures/sample_topology.png), nhãn còn tiếng Anh, cần Việt hóa |
+| 14 | Hai cửa sổ đo | 5.3 | Nháp ASCII ở trên |
+| 15 | Quy trình thống kê | 5.4 | Cần vẽ |
+| 16–24 | 9 hình kết quả Sprint 7 | 6 | Có: [figures/sprint7/](figures/sprint7/), cần sửa nhãn và vài panel (xem ghi chú dưới) |
+| 25 | Sơ đồ các điểm gọi (hook) giữa bộ mô phỏng và giao thức | 3.1 | Cần vẽ |
+| 26 | Lưu đồ xử lý tại nguồn của AODV | 3.4 | Cần vẽ |
+| 27 | Minh họa "túi cụt" | 3.5.5 | Cần vẽ |
+| 28 | Ví dụ seed 108: nút 30 bị đánh dấu ngõ cụt | 7 | Cần vẽ (lấy tọa độ từ seed 108, kịch bản sink ngoài) |
+
+Các mục "Nháp Mermaid" và "Nháp ASCII" mới chỉ là văn bản trong file này. Muốn đưa vào báo cáo Word/PDF thì phải xuất ra ảnh (PNG/SVG).
+
+**Ghi chú về 9 hình Sprint 7** (kiểm tra ngày 12/12/2026):
+- **Thuật ngữ cũ:** cả 9 hình ghi "KTC 95%". Trục x của `paired_fnd.png` ghi "FND đối chứng". Các panel PDR ghi "Tỷ lệ giao gói". Cần đổi sang CI, giao thức cơ sở, tỷ lệ phân phát gói tin cho khớp báo cáo (sửa nhãn trong [src/plots.py](src/plots.py) rồi vẽ lại).
+- **Panel PDR có trục 0–100%** trong `nodes.png`, `sink.png`, `interval.png`, `battery.png`: các cột cao gần bằng nhau, không thấy được chênh lệch 0,1–1 điểm %. Nên thu hẹp trục (ví dụ 95–100%) hoặc vẽ riêng.
+- **`routing.png`:** panel "Lượt đã quan sát HND tại FND" toàn bằng 0 nên không mang thông tin. Các panel gói rơi chưa ghi đơn vị. Một số khoảng tin cậy kéo xuống dưới 0, điều không thể xảy ra với số đếm.
+- **`residual_energy.png`:** chụp ở cutoff chung, lúc mạng mới chết nút đầu tiên, nên chênh lệch màu giữa các giao thức khá nhẹ trên thang 0–0,5 J. Khi viết cần chỉ rõ ô nào để đọc, đừng kỳ vọng hình tự nói lên hố năng lượng.
+
+## B.2. Phân bổ độ sâu (tóm tắt)
+
+| Đào sâu 🔍 | Viết gọn ✂️ |
+|---|---|
+| Mô hình năng lượng và lý do đa chặng (2.2–2.3) | Định tuyến đa chặng chung (2.1) |
+| Hàm chi phí và thuật toán GEAR, HELLO (3.5) | Shortest-hop (3.2) |
+| AODV: chuẩn so với rút gọn, chi phí phát tràn (3.4) | Lý do tự viết mô phỏng (4.1) |
+| Vòng đời gói tin, ghi nhận năng lượng (4.5–4.6) | Thứ tự sự kiện (4.7, đưa vào phụ lục) |
+| Hai cửa sổ đo, so sánh theo cặp (5.3–5.4) | Tinh chỉnh Sprint 6 (5.2), quy mô chạy (5.6) |
+| Cơ chế "cân bằng tải → FND dài" (6.1, 6.4) | Từng kịch bản phụ (6.3, mỗi cái một đoạn) |
