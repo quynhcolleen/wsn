@@ -45,8 +45,8 @@ class Metrics:
     def on_generate(self, pkt: Packet) -> None:
         self.generated += 1
 
-    def on_deliver(self, pkt: Packet, now: float) -> None:
-        self.delays_s.append(now - pkt.generated_at)
+    def on_deliver(self, pkt: Packet, now: float | Fraction) -> None:
+        self.delays_s.append(float(now - pkt.generated_at))
         self.hops.append(len(pkt.path) - 1)
 
     def on_drop(self, reason: str) -> None:

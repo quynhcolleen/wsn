@@ -92,7 +92,7 @@ def simulate(
 
     def record_outcome(receiver: Node, pkt: Packet, _event: simpy.Event) -> None:
         if receiver.id == net.sink_id:
-            metrics.on_deliver(pkt, float(env.now))
+            metrics.on_deliver(pkt, env.now)
         elif not receiver.alive:
             metrics.on_drop("dead")
         elif pkt.ttl == 0:
@@ -205,8 +205,7 @@ def simulate(
             if at_cutoff():
                 return
             round_index += 1
-            now = float(env.now)
-            packets = [(node, Packet(node.id, now, bits, ttl)) for node in sensors if node.alive]
+            packets = [(node, Packet(node.id, env.now, bits, ttl)) for node in sensors if node.alive]
             start = ScheduledEvent(env, START_WORK)
             start.callbacks.append(partial(start_round, round_index, packets))
             for node, pkt in packets:

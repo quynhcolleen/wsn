@@ -135,6 +135,7 @@ def test_shared_window_distinguishes_deaths_that_round_to_the_same_float(scenari
 
     assert lifetime["shortest_hop"]["fnd_s"] == lifetime["aodv"]["fnd_s"] == 1.0
     assert lifetime["shortest_hop"]["delivered"] == 1
+    assert lifetime["shortest_hop"]["delay_mean_s"] == 2e-18
     assert window["aodv"]["fnd_s"] == 1.0
     assert window["aodv"]["e_ctrl_j"] == scenario["e0_joule"]
     later = window["shortest_hop"]
