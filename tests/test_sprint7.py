@@ -1,5 +1,6 @@
 import json
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
@@ -111,3 +112,52 @@ def test_broadcast_counts_one_transmission_with_two_receivers(small):
     _, net = measure_network(small, 0, cutoff=Fraction("5.000768"))
     assert net.metrics.control_tx_bits == 2 * 192
     assert net.metrics.data_tx_bits == 0
+
+
+def test_reanalysis_removes_only_obsolete_generated_outputs(small, tmp_path):
+    from src.sprint7_analysis import analyze
+
+    reused, clean = tmp_path / "reused", tmp_path / "clean"
+    run_batch(small, {"default": {}}, [100, 101], reused, 1)
+    analyze(reused, reused / "figures")
+    notes = reused / "figures" / "notes.txt"
+    notes.write_text("my notes")
+    edited = reused / "figures" / "battery.png"
+    edited.write_bytes(b"my edited figure")
+    for output in (reused, clean):
+        run_batch(small, {"outside": {"sink": [1.1, 0.5]}}, [100, 101], output, 1)
+        analyze(output, output / "figures")
+
+    assert notes.read_text() == "my notes" and edited.read_bytes() == b"my edited figure"
+
+    def files(output):
+        return {p.relative_to(output): p.read_bytes() for p in output.rglob("*")
+                if p.is_file() and ".checkpoints" not in p.parts and p not in (notes, edited)}
+
+    assert files(reused) == files(clean)
+
+
+@pytest.mark.filterwarnings("error:Conversion of an array:DeprecationWarning")
+def test_analysis_manifest_uses_canonical_filename_order(small, tmp_path, monkeypatch):
+    from src.sprint7_analysis import analyze
+
+    run_batch(small, {"outside": {"sink": [1.1, 0.5]}}, [100, 101], tmp_path, 1)
+    iterdir = Path.iterdir
+    monkeypatch.setattr(Path, "iterdir", lambda p: iter(sorted(iterdir(p), reverse=True)))
+    analyze(tmp_path, tmp_path / "figures")
+    manifest = json.loads((tmp_path / "analysis_manifest.json").read_bytes())
+    for key in ("tables", "figures"):
+        assert list(manifest[key]) == sorted(manifest[key])
+
+
+def test_reanalysis_preserves_unverified_files_after_manifest_damage(small, tmp_path):
+    from src.sprint7_analysis import analyze
+
+    run_batch(small, {"outside": {"sink": [1.1, 0.5]}}, [100, 101], tmp_path, 1)
+    report = tmp_path / "README.md"
+    report.write_text("Personal notes")
+    manifest = tmp_path / "analysis_manifest.json"
+    manifest.write_text("{")
+    analyze(tmp_path, tmp_path / "figures")
+    assert report.read_text() == "Personal notes"
+    assert "summary.csv" in json.loads(manifest.read_bytes())["tables"]
