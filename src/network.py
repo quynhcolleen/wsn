@@ -1,5 +1,3 @@
-"""Tạo mạng cảm biến không dây liên thông bằng cách rải nút theo phân phối đều với seed."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -138,7 +136,6 @@ def _build_graph(positions: np.ndarray, radius_m: float) -> nx.Graph:
 
 
 def build(cfg: dict, rng: SeedSequence) -> tuple[Network, Generator, Generator]:
-    """Tạo cấu trúc mạng từ một SeedSequence mới và trả về hai luồng số ngẫu nhiên."""
     n_nodes = cfg["n_nodes"]
     if type(n_nodes) is not int or n_nodes <= 0:
         raise ValueError("n_nodes must be a positive integer")

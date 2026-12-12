@@ -253,10 +253,10 @@ def write_report(output, summary, pairs, alpha, manifest):
              f"{manifest['counts']['total']:,} phép đo trên {len(seeds)} seed dùng chung "
              f"({', '.join(map(str, seeds))}). So sánh chính dùng GEAR với α = 0,25 "
              f"và bán kính vô tuyến {radius:g} m.",
-             "FND đo đến nút chết đầu tiên của mỗi giao thức. PDR, độ trễ và năng lượng mỗi gói giao "
+             "FND đo đến node chết đầu tiên của mỗi giao thức. PDR, độ trễ và năng lượng mỗi gói tin được phân phát "
              "được so sánh tại FND sớm nhất trên cùng cấu hình và seed.", "",
              "## Kịch bản mặc định", "",
-             "| Giao thức | FND (s) | PDR (%) | Độ trễ (ms) | Năng lượng/gói giao (mJ) | Điều khiển (J) |",
+             "| Giao thức | FND (s) | PDR (%) | Độ trễ (ms) | Năng lượng/gói tin được phân phát (mJ) | Điều khiển (J) |",
              "|---|---:|---:|---:|---:|---:|"]
     for name in (*BASELINES, "gear_lite"):
         m = default.loc[name]
@@ -269,11 +269,11 @@ def write_report(output, summary, pairs, alpha, manifest):
     energy_change = 1000 * (gear["common_window", "e_per_pkt_j"] - reference["common_window", "e_per_pkt_j"])
     lines += ["", f"So với {best_default.baseline} trên cùng seed, chênh lệch FND trung bình "
               f"của GEAR là {best_default.mean_diff_s:+.2f} s. Trên cửa sổ chung, chênh lệch "
-              f"độ trễ là {delay_change:+.2f} ms và chênh lệch năng lượng mỗi gói giao "
+              f"độ trễ là {delay_change:+.2f} ms và chênh lệch năng lượng mỗi gói tin được phân phát "
               f"là {energy_change:+.3f} mJ."]
-    lines += ["", "## Chênh lệch theo cặp so với đối chứng có FND trung bình cao nhất", "",
+    lines += ["", "## Chênh lệch theo cặp so với giao thức cơ sở (baseline) có FND trung bình cao nhất", "",
               "Dấu dương biểu thị FND hoặc PDR của GEAR cao hơn. Chênh lệch PDR tính bằng điểm phần trăm.", "",
-              "| Kịch bản | Đối chứng | Δ FND (s) | KTC 95% (s) | Thắng/hòa/thua | p Holm | Δ PDR |",
+              "| Kịch bản | Giao thức cơ sở | Δ FND (s) | CI 95% (s) | Thắng/hòa/thua | p Holm | Δ PDR |",
               "|---|---|---:|---:|---:|---:|---:|"]
     for row in pairs[pairs.best_baseline].itertuples():
         pdr = means.loc[row.scenario, ("common_window", "pdr")]
@@ -284,7 +284,7 @@ def write_report(output, summary, pairs, alpha, manifest):
                      f"{row.wins}/{row.ties}/{row.losses} | {p} | {diff:+.3f} |")
     chosen = alpha[alpha.selected]
     lines += ["", "## Khảo sát α", "",
-              f"Ngưỡng PDR trung bình là {alpha.threshold.iloc[0]:.3%}, thấp hơn đối chứng tốt nhất "
+              f"Ngưỡng PDR trung bình là {alpha.threshold.iloc[0]:.3%}, thấp hơn giao thức cơ sở tốt nhất "
               f"một điểm phần trăm ở cửa sổ chung của khảo sát. Có {int(alpha.eligible.sum())}/{len(alpha)} mức đạt ngưỡng."]
     if len(chosen):
         result = chosen.iloc[0]
@@ -296,21 +296,21 @@ def write_report(output, summary, pairs, alpha, manifest):
     lines += ["", "## Diễn giải và tái lập", "",
               f"HND được quan sát trong {int(hnd.n.sum())} lượt tuổi thọ của so sánh chính. "
               "Các lượt còn lại dừng tại FND; ô HND trống biểu thị chưa quan sát.",
-              "Bảng thống kê ghi số seed đóng góp và khoảng tin cậy t 95% cho từng chỉ số. "
-              f"Bảng FND ghi đủ {len(pairs)} đối chiếu, với p gốc và p hiệu chỉnh Holm. "
+              "Bảng thống kê ghi số seed đóng góp và CI t 95% cho từng chỉ số. "
+              f"Bảng FND ghi đủ {len(pairs)} đối chiếu, với p gốc và p tinh chỉnh Holm. "
               "Kiểm tra Wilcoxon bổ sung dành cho các cặp có hệ số lệch tuyệt đối lớn hơn 1, "
               "với giả định các chênh lệch có phân bố đối xứng.",
-              "Các hình thể hiện mô hình MAC lý tưởng, nút tĩnh và AODV rút gọn. "
+              "Các hình thể hiện mô hình MAC lý tưởng, node tĩnh và AODV rút gọn. "
               "Ảnh nhiệt dùng cùng thang màu giữa các giao thức và cùng cutoff trong từng seed.",
               "", "### Dữ liệu cho báo cáo", "",
               "- Kết quả từng lượt và pin từng cảm biến ở thời điểm so sánh. "
-              "[Phép đo](measurements.csv) · [Pin còn lại](residual_energy.csv)",
-              "- Trung bình, khoảng tin cậy và kiểm định giữa các giao thức. "
-              "[Thống kê](summary.csv) · [Chênh lệch FND](paired_fnd.csv)",
+              "[Phép đo](measurements.csv) - [Pin còn lại](residual_energy.csv)",
+              "- Trung bình, CI và kiểm định giữa các giao thức. "
+              "[Thống kê](summary.csv) - [Chênh lệch FND](paired_fnd.csv)",
               "- Độ nhạy theo α và năng lượng còn lại theo vị trí. "
-              "[Toàn bộ lưới α](alpha_selection.csv) · [Lưới không gian](spatial.csv)",
+              "[Toàn bộ lưới α](alpha_selection.csv) - [Lưới không gian](spatial.csv)",
               "- Cấu hình, phiên bản mã và checksum. "
-              "[Mô phỏng](manifest.json) · [Phân tích và hình](analysis_manifest.json)",
+              "[Mô phỏng](manifest.json) - [Phân tích và hình](analysis_manifest.json)",
               "", "Chạy `make sprint7` từ thư mục gốc để tái lập bộ kết quả chính. "
               "Lệnh `.venv/bin/python -m src.sprint7 analyze` dựng lại bảng và hình từ dữ liệu đo.", ""]
     (output / "README.md").write_text("\n".join(lines), encoding="utf-8")

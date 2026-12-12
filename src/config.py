@@ -1,5 +1,3 @@
-"""Đọc cấu hình kịch bản mạng cảm biến không dây từ tệp YAML."""
-
 from math import isfinite
 from pathlib import Path
 

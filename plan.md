@@ -2,7 +2,7 @@
 
 Self-contained project plan. It carries the full context, locked decisions, models, protocol specs, architecture, experiment design, metrics, and an 8-sprint schedule, so it can be handed to a person or a coding agent with no other document.
 
-- All eight sprints are complete. [Review and fixes](SPRINT_REVIEW.md) · [Vietnamese report](REPORT.md) · [Print PDF](REPORT.pdf) · [Slides](slides.pdf) · [PowerPoint with notes](slides.pptx) · [Defense script](DEFENSE.md)
+- All eight sprints are complete. [Review and fixes](SPRINT_REVIEW.md) - [Vietnamese report](REPORT.md) - [Print PDF](REPORT.pdf) - [Slides](slides.pdf) - [PowerPoint with notes](slides.pptx) - [Defense script](DEFENSE.md)
 - Timeline: 8 sprints x 2 days = D1 to D16 (about 2.3 weeks)
 - Report language: Vietnamese. Code, comments, identifiers and this plan: English.
 
@@ -719,7 +719,7 @@ sweep baseline PDR. Break exact ties by higher mean PDR, then lower alpha.
 
 **Acceptance at `fc59e67`.** All 210 scenario/seed groups produced 2,430 measurements and 12,000 sensor observations. Verification checked each exact cutoff, paired topology, packet counts, energy ledger, 21 paired contrasts, 11 alpha levels and nine figures. The largest absolute energy discrepancy was 8.72e-11 J, below the 1e-9 J limit. The full suite passed 154 tests. A clean serial replay of the 2 J scenario for seed 118 matched its eight parallel measurements byte for byte. Replaying the historical five-seed Sprint 6 trial reproduced all 40 rows byte for byte.
 
-The full simulation and analysis took 27 min 55 s in this environment with ten workers. The original checkpoint replay matched all 18 files in that directory. A [fresh review](SPRINT_REVIEW.md) found that a different filesystem order changed key order in the analysis manifest. Sprint 8 sorts these filenames. Main-comparison GEAR outlasted MTE by a mean 669.9 s in the default scenario (paired 95% CI 579.6 to 760.2 s). The separate sensitivity analysis selected alpha 0.1. [Full report](REPORT.md) · [Data, summaries and manifests](results/sprint7/README.md) · [Figures](figures/sprint7/)
+The full simulation and analysis took 27 min 55 s in this environment with ten workers. The original checkpoint replay matched all 18 files in that directory. A [fresh review](SPRINT_REVIEW.md) found that a different filesystem order changed key order in the analysis manifest. Sprint 8 sorts these filenames. Main-comparison GEAR outlasted MTE by a mean 669.9 s in the default scenario (paired 95% CI 579.6 to 760.2 s). The separate sensitivity analysis selected alpha 0.1. [Full report](REPORT.md) - [Data, summaries and manifests](results/sprint7/README.md) - [Figures](figures/sprint7/)
 
 ### S8 (D15-16): Report and defense
 

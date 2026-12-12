@@ -1,5 +1,3 @@
-"""Vẽ cấu trúc mạng mẫu từ cấu hình mặc định với seed cố định."""
-
 from pathlib import Path
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -28,14 +26,14 @@ def main() -> None:
     sensor_x, sensor_y = zip(*(
         node.position for node_id, node in network.nodes.items() if node_id != network.sink_id
     ))
-    axes.scatter(sensor_x, sensor_y, s=20, color="#156582", label="Sensors", zorder=3)
+    axes.scatter(sensor_x, sensor_y, s=20, color="#156582", label="Node cảm biến", zorder=3)
     sink_x, sink_y = network.nodes[network.sink_id].position
     axes.scatter(sink_x, sink_y, s=80, marker="D", color="#b34718", label="Sink", zorder=4)
 
     axes.set(xlabel="x (m)", ylabel="y (m)", aspect="equal")
     axes.margins(0.05)
     axes.set_title(
-        f"Sample topology\nSeed {seed} · {cfg['n_nodes']} sensors · Radio radius {cfg['radius_m']:g} m",
+        f"Topology mẫu\nSeed {seed} - {cfg['n_nodes']} node cảm biến - Bán kính phát {cfg['radius_m']:g} m",
         pad=12,
     )
     axes.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncols=2, frameon=False)
