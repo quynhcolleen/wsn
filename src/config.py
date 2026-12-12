@@ -27,6 +27,16 @@ def _is_number(value):
     return type(value) in (int, float) and isfinite(value)
 
 
+def aodv_control_bits(field: str, value, *, path: str | Path | None = None) -> int:
+    # Older YAML scenarios also store integral bit counts as decimal strings.
+    if isinstance(value, str) and value.strip().isdecimal():
+        value = int(value)
+    if type(value) is not int or value <= 0:
+        prefix = f"{path}: " if path is not None else ""
+        raise ValueError(f"{prefix}aodv.{field} must be a positive integer")
+    return value
+
+
 def load_config(path: str | Path, *, protocol_override: str | None = None) -> dict:
     """Load the scenario and validate the settings for the selected protocol."""
     path = Path(path)
@@ -38,6 +48,8 @@ def load_config(path: str | Path, *, protocol_override: str | None = None) -> di
 def validate_config(config: dict, path: str | Path, *, protocol_override: str | None = None) -> dict:
     """Validate a scenario from YAML or an experiment's effective settings."""
     _require_fields(config, SCENARIO_FIELDS, path)
+    if not _is_number(config["e0_joule"]) or config["e0_joule"] <= 0:
+        raise ValueError(f"{path}: e0_joule must be a finite, positive number")
     for key in ("packet_bits", "ttl"):
         if type(config[key]) is not int or config[key] <= 0:
             raise ValueError(f"{path}: {key} must be a positive integer")
@@ -50,6 +62,12 @@ def validate_config(config: dict, path: str | Path, *, protocol_override: str | 
 
     if protocol_override is not None:
         config["protocol"] = protocol_override
+    if config["protocol"] == "aodv" and "aodv" in config:
+        settings = config["aodv"]
+        _require_fields(settings, (), path, "aodv")
+        for key in ("rreq_bits", "rrep_bits"):
+            if key in settings:
+                aodv_control_bits(key, settings[key], path=path)
     if config["protocol"] == "gear_lite":
         _require_fields(config, ("gear_lite",), path)
         gear = config["gear_lite"]

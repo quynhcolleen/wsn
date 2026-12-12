@@ -290,7 +290,6 @@ def main() -> None:
         cfg = load_config(args.config, protocol_override=args.protocol)
         if cfg["protocol"] not in SUPPORTED_PROTOCOLS:
             parser.error(f"Supported protocols: {', '.join(SUPPORTED_PROTOCOLS)}")
-        _positive_number("e0_joule", cfg["e0_joule"])
         net, _, _ = build(cfg, SeedSequence(args.seed))
         protocol = create_protocol(cfg["protocol"])
         simulate(cfg, net, protocol)

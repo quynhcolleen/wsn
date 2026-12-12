@@ -10,6 +10,7 @@ from fractions import Fraction
 from pathlib import Path
 from statistics import mean
 
+import networkx as nx
 from numpy.random import SeedSequence
 
 from .config import load_config, validate_config
@@ -78,7 +79,7 @@ def measure_network(
     metrics: Metrics | None = None,
 ) -> tuple[dict, Network]:
     """Always start with a fresh SeedSequence, network and protocol instance."""
-    cfg = deepcopy(cfg)
+    cfg = validate_config(deepcopy(cfg), "measurement")
     net, _, _ = build(cfg, SeedSequence(seed))
     if metrics is not None:
         net.metrics = metrics
@@ -97,14 +98,16 @@ def measure_network(
         raise RuntimeError("Packet outcomes exceed generated packets")
     gear = cfg["gear_lite"] if cfg["protocol"] == "gear_lite" else None
     aodv = isinstance(protocol, AODV)
-    # One complete RREQ flood: every sensor transmits; the sink neither relays nor pays RX.
-    flood = (
-        sum(e_tx(protocol.rreq_bits, cfg["radius_m"], **cfg["radio"])
-            + sum(e_rx(protocol.rreq_bits, e_elec=cfg["radio"]["e_elec"])
-                  for j in node.neighbors if j != net.sink_id)
-            for i, node in net.nodes.items() if i != net.sink_id)
-        if aodv else None
-    )
+    flood = None
+    if aodv:
+        # Each source floods its initial sensor component. The sink never rebroadcasts.
+        sensors = net.graph.subgraph(net.graph.nodes - {net.sink_id})
+        tx = e_tx(protocol.rreq_bits, cfg["radius_m"], **cfg["radio"])
+        rx = e_rx(protocol.rreq_bits, e_elec=cfg["radio"]["e_elec"])
+        flood = sum(
+            (len(component) / len(sensors)) * sum(tx + sensors.degree[i] * rx for i in component)
+            for component in nx.connected_components(sensors)
+        )
     row = dict(
         _result_row(cfg, seed, net), generated=metrics.generated, delivered=metrics.delivered,
         pending=pending, e_data_j=metrics.energy_j["data"], energy_balance_error_j=spent-metrics.total_energy_j,
@@ -127,6 +130,11 @@ def measure(cfg: dict, seed: int, *, cutoff: float | Fraction | None = None) -> 
 
 def run_comparison(configs: dict[str, dict], seeds, *, stage: str, output: Path) -> list[dict]:
     """Write own-FND rows, then rerun the full set at its earliest FND per seed."""
+    seeds = tuple(seeds)
+    if not seeds or len(set(seeds)) != len(seeds) or min(seeds) < 0:
+        raise ValueError("Supply distinct, non-negative seeds")
+    for label, cfg in configs.items():
+        validate_config(cfg, label)
     rows = []
     for seed in seeds:
         lifetime = {}
@@ -195,9 +203,9 @@ def main() -> None:
         cfg = load_config(args.config)
         configs = configurations(cfg, args.stage, alpha=args.alpha, hello=args.hello,
                                  theta=args.theta, penalty=args.penalty, ttl=args.ttl)
+        rows = run_comparison(configs, args.seeds, stage=args.stage, output=args.output)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    rows = run_comparison(configs, args.seeds, stage=args.stage, output=args.output)
     print(json.dumps(summarize(rows), indent=2, allow_nan=False))
     selected, threshold = select_gear(rows)
     print(f"Eligible choice: {selected}; minimum mean PDR: {threshold:.6%}")

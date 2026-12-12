@@ -138,6 +138,25 @@ def test_aodv_charges_discovery_airtime_and_reuses_cache_until_expiry(scenario):
     assert protocol.discoveries_by_source == {0: 2}
 
 
+def test_off_path_packet_leaves_current_source_route_usable():
+    net = network_with_edges([(0, 1, 20), (1, 3, 20), (0, 2, 25), (2, 3, 25)],
+                             sink=3, energy=0.5)
+    protocol = AODV()
+    protocol.setup(net)
+    packet = Packet(0, 0, 4000, 20)
+    assert protocol.next_hop(net.nodes[0], packet) == 1
+    assert protocol.forwarding_hop(net.nodes[2], packet, 1) is None
+    assert protocol.forwarding_hop(net.nodes[0], Packet(0, 1, 4000, 20), 1) == 1
+
+
+@pytest.mark.parametrize(("field", "size"), [("rreq_bits", 192.9), ("rrep_bits", True)])
+def test_aodv_rejects_noninteger_control_sizes(scenario, field, size):
+    net = network_with_edges([(0, 1, 10)], sink=1, energy=0.5)
+    net.config = dict(scenario, protocol="aodv", aodv={field: size})
+    with pytest.raises(ValueError, match=field):
+        AODV().setup(net)
+
+
 def test_aodv_prefers_the_first_arrival_over_the_nearer_busy_relay(scenario):
     edges = [(0, 1, 10), (0, 2, 20), (1, 3, 15), (2, 3, 20), (1, 4, 20)]
     net = network_with_edges(edges, sink=3, energy=0.5)

@@ -74,6 +74,16 @@ def _run_with_protocol(tmp_path, scenario, protocol):
     return result, config_path, output
 
 
+@pytest.mark.parametrize(("key", "value"), [("rreq_bits", 192.9), ("rrep_bits", True)])
+def test_aodv_override_names_invalid_control_size_and_file(tmp_path, scenario, key, value):
+    scenario["aodv"] = {key: value}
+    result, config_path, output = _run_with_protocol(tmp_path, scenario, "aodv")
+    assert result.returncode == 2
+    assert f"aodv.{key}" in result.stderr
+    assert str(config_path) in result.stderr
+    assert not output.exists()
+
+
 @pytest.mark.parametrize(
     ("field", "alpha"),
     [

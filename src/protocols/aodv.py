@@ -10,7 +10,7 @@ from math import isfinite
 
 import simpy
 
-from ..config import RADIO_FIELDS
+from ..config import RADIO_FIELDS, aodv_control_bits
 from ..network import Network, Node, Packet
 from ..radio import E_ELEC, EPS_FS, EPS_MP
 from ..timing import RECORD_OUTCOME, ScheduledEvent, SimulationEnvironment
@@ -54,24 +54,23 @@ class AODV(Protocol):
         self.network = net
         cfg = net.config or {}
         aodv_cfg = cfg.get("aodv", {})
-        self.rreq_bits = (
+        self.rreq_bits = aodv_control_bits(
+            "rreq_bits",
             self._override_rreq_bits
             if self._override_rreq_bits is not None
-            else int(aodv_cfg.get("rreq_bits", DEFAULT_RREQ_BITS))
+            else aodv_cfg.get("rreq_bits", DEFAULT_RREQ_BITS),
         )
-        self.rrep_bits = (
+        self.rrep_bits = aodv_control_bits(
+            "rrep_bits",
             self._override_rrep_bits
             if self._override_rrep_bits is not None
-            else int(aodv_cfg.get("rrep_bits", DEFAULT_RREP_BITS))
+            else aodv_cfg.get("rrep_bits", DEFAULT_RREP_BITS),
         )
         self.route_timeout_s = (
             self._override_timeout_s
             if self._override_timeout_s is not None
             else float(aodv_cfg.get("route_timeout_s", DEFAULT_ROUTE_TIMEOUT_S))
         )
-        for name, size in (("rreq_bits", self.rreq_bits), ("rrep_bits", self.rrep_bits)):
-            if type(size) is not int or size <= 0:
-                raise ValueError(f"aodv.{name} must be a positive integer")
         if not isfinite(self.route_timeout_s) or self.route_timeout_s <= 0:
             raise ValueError("aodv.route_timeout_s must be finite and positive")
         self._route_timeout = Fraction(str(self.route_timeout_s))
@@ -245,7 +244,10 @@ class AODV(Protocol):
         if route is None:
             return None
         nxt = route.next_hops.get(node.id)
-        if nxt is None or not self.network.nodes[nxt].alive:
+        if nxt is None:
+            # A packet from an older path may be queued outside the replacement route.
+            return None
+        if not self.network.nodes[nxt].alive:
             self.routes.pop(pkt.source_id, None)
             return None
         return nxt
