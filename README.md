@@ -6,7 +6,7 @@
 
 ## Kế hoạch và tiến độ
 
-**Đã hoàn thành 8/8 sprint.** Cả 170 kiểm thử đều đạt. Lần chạy từ môi trường sạch đã tái lập 2.750 lượt đo và cả chín hình. [Kế hoạch chi tiết theo sprint](plan.md#9-sprint-plan-d1-to-d16) - [Kết quả kiểm chứng](SPRINT_REVIEW.md#verification-after-corrections)
+**Đã hoàn thành 8/8 sprint.** Cả 181 kiểm thử đều đạt. Lần chạy từ môi trường sạch đã tái lập 2.750 lượt đo và cả chín hình. [Kế hoạch chi tiết theo sprint](plan.md#9-sprint-plan-d1-to-d16) - [Kết quả kiểm chứng](SPRINT_REVIEW.md#verification-after-corrections)
 
 - [x] **Sprint 1 (ngày 1–2) — Mô hình năng lượng và cấu hình.** Thiết lập môi trường, cài đặt mô hình năng lượng vô tuyến và bộ đọc cấu hình YAML, chạy kiểm thử và in bảng năng lượng phát theo khoảng cách.
 - [x] **Sprint 2 (ngày 3–4) — Sinh cấu trúc mạng.** Tạo mạng liên thông có thể tái lập theo seed, kiểm thử 100 mạng ở mỗi quy mô 50, 100 và 200 node, rồi vẽ một mạng mẫu.
@@ -42,6 +42,8 @@ Các ví dụ lịch sử dùng mã và cấu hình tại thời điểm kết t
 ### Tái lập thực nghiệm Sprint 7
 
 Trên 30 seed mặc định, FND trung bình của GEAR là **1.127,3 s**, của MTE là **457,4 s**. Chênh lệch theo cặp đạt **669,9 s** (CI 95% từ 579,6 đến 760,2 s). GEAR đạt PDR 99,13% và độ trễ 96,8 ms trên cửa sổ chung. Khảo sát riêng chọn α = 0,1. [Hiệu số FND](results/sprint7/paired_fnd.csv) - [Lưới α](results/sprint7/alpha_selection.csv) - [Bản đồ pin](figures/sprint7/residual_energy.png)
+
+Hình dùng trong báo cáo nằm ở [figures/report/](figures/report/), mỗi hình một ý. Lệnh `make report-figures` chạy lại dữ liệu phụ trong [results/report/](results/report/) rồi vẽ lại các hình này từ kết quả Sprint 7 đã công bố.
 
 Để cập nhật trực tiếp bộ kết quả Sprint 7 trong `results/sprint7/` và `figures/sprint7/`, chạy lệnh sau từ thư mục gốc.
 
@@ -197,6 +199,7 @@ Gõ `exit` để quay lại shell ban đầu.
 | `make check` | Chuẩn bị môi trường, kiểm tra các package phụ thuộc bằng `pip check` và chạy toàn bộ kiểm thử bằng `pytest`. |
 | `make help` hoặc `make` | Hiển thị danh sách lệnh và mô tả ngắn cho từng lệnh. |
 | `make sprint7` | Tiếp tục thí nghiệm 30 seed từ checkpoint và cập nhật trực tiếp các bảng, hình đã công bố. |
+| `make report-figures` | Tạo lại dữ liệu phụ trong `results/report/` và các hình đơn trong `figures/report/`. Mất vài phút. |
 | `make -j2 reproduce` | Kiểm thử, tái lập bốn giai đoạn Sprint 6 và toàn bộ Sprint 7 trong `reproduced/`. |
 
 Để chọn phiên bản Python khi tạo môi trường ảo lần đầu, dùng `make setup PYTHON=python3.11` hoặc chạy `python3.11 -m src.bootstrap` trực tiếp. Trên Windows, dùng `py -3.11 -m src.bootstrap`.
@@ -209,5 +212,6 @@ Gõ `exit` để quay lại shell ban đầu.
 
 ## Tài liệu
 
+- [Báo cáo bài tập lớn, bản Word đang viết](report/bao_cao.docx)
 - [Đặc tả mô phỏng và kế hoạch thực hiện](plan.md)
 - [Hướng dẫn đóng góp](AGENTS.md)
