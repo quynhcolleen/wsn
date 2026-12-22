@@ -6,3 +6,5 @@ __pycache__/
 /results/sprint7/.checkpoints/
 /reproduced/
 /docs/
+/report_fix/
+*.docx
