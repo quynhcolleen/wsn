@@ -1,0 +1,65 @@
+scenario,criterion,rank_shortest_hop,rank_mte,rank_aodv,rank_gear_lite,rank_arpees,changed,clear_reversals,small_reversals
+default,fnd_s,5,3,4,1,2,False,,
+default,pdr,4,1,2,5,3,False,,
+default,delay_mean_s,5,1,2,4,3,False,,
+default,e_per_pkt_j,2,1,4,3,5,False,,
+nodes50_outside,fnd_s,5,4,3,2,1,True,,aodv>mte arpees>gear_lite
+nodes50_outside,pdr,3,2,1,4,5,True,,shortest_hop>arpees aodv>mte gear_lite>arpees
+nodes50_outside,delay_mean_s,4,3,2,5,1,True,,shortest_hop>gear_lite aodv>mte arpees>mte arpees>aodv
+nodes50_outside,e_per_pkt_j,2,1,3,5,4,True,aodv>gear_lite,arpees>gear_lite
+nodes200_outside,fnd_s,5,4,3,2,1,True,,aodv>mte arpees>gear_lite
+nodes200_outside,pdr,4,2,1,5,3,True,,aodv>mte
+nodes200_outside,delay_mean_s,4,2,1,5,3,True,,shortest_hop>gear_lite aodv>mte
+nodes200_outside,e_per_pkt_j,2,1,5,3,4,True,arpees>aodv,
+radius20,fnd_s,5,4,3,2,1,True,,aodv>mte arpees>gear_lite
+radius20,pdr,3,2,1,4,5,True,,shortest_hop>arpees aodv>mte gear_lite>arpees
+radius20,delay_mean_s,4,2,1,5,3,True,,shortest_hop>gear_lite aodv>mte
+radius20,e_per_pkt_j,2,1,3,4,5,True,,aodv>gear_lite
+radius35,fnd_s,5,3,4,1,2,False,,
+radius35,pdr,4,1,2,5,3,False,,
+radius35,delay_mean_s,5,1,3,2,4,True,,gear_lite>aodv gear_lite>arpees
+radius35,e_per_pkt_j,2,1,4,3,5,False,,
+radius50,fnd_s,4,3,5,1,2,True,,shortest_hop>aodv
+radius50,pdr,3,1,2,4,5,True,,shortest_hop>arpees gear_lite>arpees
+radius50,delay_mean_s,2,1,4,3,5,True,shortest_hop>arpees gear_lite>arpees,shortest_hop>aodv shortest_hop>gear_lite gear_lite>aodv
+radius50,e_per_pkt_j,2,1,5,3,4,True,arpees>aodv,
+low_e_elec,fnd_s,5,3,4,1,2,False,,
+low_e_elec,pdr,4,1,2,3,5,True,,gear_lite>shortest_hop shortest_hop>arpees gear_lite>arpees
+low_e_elec,delay_mean_s,5,1,2,3,4,True,,gear_lite>arpees
+low_e_elec,e_per_pkt_j,2,1,3,4,5,True,aodv>gear_lite,
+staggered,fnd_s,5,3,4,1,2,False,,
+staggered,pdr,1,1,1,5,4,True,,shortest_hop=mte shortest_hop=aodv shortest_hop>arpees mte=aodv
+staggered,delay_mean_s,3,1,2,5,4,True,shortest_hop>arpees,shortest_hop>gear_lite
+staggered,e_per_pkt_j,2,1,4,3,5,False,,
+loss5,fnd_s,5,3,4,1,2,False,,
+loss5,pdr,3,1,2,5,4,True,,shortest_hop>arpees
+loss5,delay_mean_s,5,1,2,4,3,False,,
+loss5,e_per_pkt_j,2,1,4,3,5,False,,
+loss10,fnd_s,5,3,4,1,2,False,,
+loss10,pdr,3,2,1,5,4,True,,shortest_hop>arpees aodv>mte
+loss10,delay_mean_s,5,1,2,4,3,False,,
+loss10,e_per_pkt_j,2,1,4,3,5,False,,
+loss20,fnd_s,5,4,3,1,2,True,,aodv>mte
+loss20,pdr,3,1,2,4,5,True,,shortest_hop>arpees gear_lite>arpees
+loss20,delay_mean_s,5,1,2,3,4,True,,gear_lite>arpees
+loss20,e_per_pkt_j,2,1,4,3,5,False,,
+overhearing,fnd_s,1,3,2,4,5,True,shortest_hop>mte shortest_hop>gear_lite shortest_hop>arpees mte>arpees aodv>gear_lite aodv>arpees,shortest_hop>aodv aodv>mte mte>gear_lite
+overhearing,pdr,3,1,2,5,4,True,,shortest_hop>arpees
+overhearing,delay_mean_s,4,1,2,5,3,True,,shortest_hop>gear_lite
+overhearing,e_per_pkt_j,1,2,3,4,5,True,shortest_hop>mte aodv>gear_lite,
+idle10,fnd_s,5,3,4,1,2,False,,
+idle10,pdr,4,2,1,5,3,True,,aodv>mte
+idle10,delay_mean_s,5,1,2,4,3,False,,
+idle10,e_per_pkt_j,2,1,4,3,5,False,,
+idle50,fnd_s,5,3,4,1,2,False,,
+idle50,pdr,3,1,2,5,4,True,,shortest_hop>arpees
+idle50,delay_mean_s,5,1,2,4,3,False,,
+idle50,e_per_pkt_j,2,1,4,3,5,False,,
+idle100,fnd_s,5,3,4,1,2,False,,
+idle100,pdr,4,1,2,5,3,False,,
+idle100,delay_mean_s,5,1,2,4,3,False,,
+idle100,e_per_pkt_j,2,1,4,3,5,False,,
+topology_updates,fnd_s,5,3,4,1,2,False,,
+topology_updates,pdr,4,1,2,5,3,False,,
+topology_updates,delay_mean_s,5,1,2,4,3,False,,
+topology_updates,e_per_pkt_j,2,1,4,3,5,False,,

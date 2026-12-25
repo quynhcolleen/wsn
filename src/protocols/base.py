@@ -31,6 +31,8 @@ class DiscoveryOutcome(Enum):
 
 
 class Protocol(ABC):
+    uses_network_map = False
+
     def setup(self, net: Network) -> None:
         """Initialize per-run routing state."""
 

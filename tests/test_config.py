@@ -84,6 +84,14 @@ def test_aodv_override_names_invalid_control_size_and_file(tmp_path, scenario, k
     assert not output.exists()
 
 
+def test_aodv_refresh_must_be_boolean(tmp_path, scenario):
+    scenario.update(protocol="aodv", aodv={"refresh_on_use": 1})
+    path = tmp_path / "scenario.yaml"
+    path.write_text(yaml.safe_dump(scenario), encoding="utf-8")
+    with pytest.raises(ValueError, match="scenario.yaml: aodv.refresh_on_use"):
+        load_config(path)
+
+
 @pytest.mark.parametrize(
     ("field", "alpha"),
     [

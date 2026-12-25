@@ -48,7 +48,9 @@ DISPLAY = {
 }
 
 
-def criterion_values(frame: pd.DataFrame, scenario: str, criterion: str, seeds) -> pd.DataFrame:
+def criterion_values(
+    frame: pd.DataFrame, scenario: str, criterion: str, seeds, protocols=SUPPORTED_PROTOCOLS,
+) -> pd.DataFrame:
     """Return one row per seed and one column per protocol, rejecting gaps."""
     kind, _ = CRITERIA[criterion]
     rows = frame[(frame.family == "main") & (frame.scenario == scenario) & (frame.run_kind == kind)]
@@ -56,7 +58,7 @@ def criterion_values(frame: pd.DataFrame, scenario: str, criterion: str, seeds) 
         exact = [Fraction(int(n), int(d)) for n, d in zip(rows.fnd_numerator, rows.fnd_denominator)]
         rows = rows.assign(fnd_s=pd.Series(exact, index=rows.index, dtype=object))
     table = rows.pivot(index="seed", columns="protocol", values=criterion).reindex(
-        index=list(seeds), columns=list(SUPPORTED_PROTOCOLS))
+        index=list(seeds), columns=list(protocols))
     if table.isna().any().any():
         raise ValueError(f"Incomplete {criterion} measurements for {scenario}")
     return table
@@ -81,13 +83,13 @@ def paired_test(differences: np.ndarray) -> dict:
     return dict(skew=skew, method=method, p_raw=p, wilcoxon_sensitivity_p=signed_rank)
 
 
-def pairwise(frame: pd.DataFrame, scenarios, seeds) -> pd.DataFrame:
+def pairwise(frame: pd.DataFrame, scenarios, seeds, protocols=SUPPORTED_PROTOCOLS) -> pd.DataFrame:
     """Test second minus first for all protocol pairs, with one Holm family."""
     rows = []
     for scenario in scenarios:
         for criterion, (_, larger_is_better) in CRITERIA.items():
-            values = criterion_values(frame, scenario, criterion, seeds)
-            for first, second in combinations(SUPPORTED_PROTOCOLS, 2):
+            values = criterion_values(frame, scenario, criterion, seeds, protocols)
+            for first, second in combinations(protocols, 2):
                 diff = (values[second] - values[first]).astype(float).to_numpy()
                 n, mean, low, high = interval(diff)
                 favored = second if (mean > 0) == larger_is_better else first
@@ -106,14 +108,14 @@ def pairwise(frame: pd.DataFrame, scenarios, seeds) -> pd.DataFrame:
     return table.drop(columns="favored")
 
 
-def criteria_table(frame: pd.DataFrame, scenarios, seeds) -> pd.DataFrame:
+def criteria_table(frame: pd.DataFrame, scenarios, seeds, protocols=SUPPORTED_PROTOCOLS) -> pd.DataFrame:
     """Mean, 95% CI and rank (1 is best) of each protocol on each criterion."""
     rows = []
     for scenario in scenarios:
         for criterion, (kind, larger_is_better) in CRITERIA.items():
-            values = criterion_values(frame, scenario, criterion, seeds).astype(float)
+            values = criterion_values(frame, scenario, criterion, seeds, protocols).astype(float)
             ranks = values.mean().rank(ascending=not larger_is_better, method="min").astype(int)
-            for protocol in SUPPORTED_PROTOCOLS:
+            for protocol in protocols:
                 n, mean, low, high = interval(values[protocol])
                 rows.append(dict(scenario=scenario, criterion=criterion, protocol=protocol, run_kind=kind,
                                  n=n, mean=mean, ci_low=low, ci_high=high, rank=ranks[protocol]))

@@ -18,6 +18,7 @@ from .config import load_config, validate_config
 from .metrics import EnergyKind, Metrics
 from .network import Network, build
 from .protocols.aodv import AODV
+from .protocols.base import Protocol
 from .radio import e_rx, e_tx
 from .run import _result_row, create_protocol, simulate, write_results
 
@@ -77,15 +78,17 @@ def configurations(base: dict, stage: str, *, alpha=0.5, hello=10, theta=0.2,
 
 def measure_network(
     cfg: dict, seed: int, *, cutoff: float | Fraction | None = None,
-    metrics: Metrics | None = None,
+    metrics: Metrics | None = None, stop_at: str = "first_death",
+    protocol: Protocol | None = None,
 ) -> tuple[dict, Network]:
     """Always start with a fresh SeedSequence, network and protocol instance."""
     cfg = validate_config(deepcopy(cfg), "measurement")
-    net, _, _ = build(cfg, SeedSequence(seed))
+    net, _, traffic_rng = build(cfg, SeedSequence(seed))
     if metrics is not None:
         net.metrics = metrics
-    protocol = create_protocol(cfg["protocol"])
-    metrics = simulate(cfg, net, protocol, until_s=cutoff)
+    if protocol is None:
+        protocol = create_protocol(cfg["protocol"])
+    metrics = simulate(cfg, net, protocol, until_s=cutoff, stop_at=stop_at, rng=traffic_rng)
     if isinstance(protocol, AODV):
         cfg["aodv"] = dict(
             cfg.get("aodv", {}), rreq_bits=protocol.rreq_bits,

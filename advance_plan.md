@@ -1,10 +1,10 @@
 # Kế hoạch giao việc cho Sprint 9 đến 13
 
-Lập ngày 2026-12-25. V1 và V2 đã làm xong, V2 đang chờ duyệt. Các việc còn lại chưa bắt đầu.
+Lập ngày 2026-12-25. V1 và V2 đã gộp vào `main`. V3 đến V8 đã chạy xong, đang chờ duyệt.
 
 8 sprint đầu đã xong: bộ mô phỏng chạy được và có kết quả so sánh bốn giao thức trên 30 seed. File này chia phần việc bổ sung thành 6 việc, xếp vào 4 nhóm làm nối tiếp. Mục đích là phân tích kỹ hơn các giao thức đang có và xử lý các hạn chế đang ghi trong báo cáo.
 
-**Phạm vi giữ đúng 4 giao thức hiện có:** Shortest-hop, MTE, AODV rút gọn và GEAR. Đợt này không cài thêm giao thức hay biến thể nào. Riêng ARPEES còn để ngỏ, xem mục 4.
+**Phạm vi giữ đúng 4 giao thức hiện có:** Shortest-hop, MTE, AODV rút gọn và GEAR. Đợt này không cài thêm giao thức hay biến thể nào. Riêng ARPEES được thêm vào ngày 2026-12-25, sau khi nhóm có ba bài báo gốc, xem mục 4.
 
 Repo trên GitHub không có thư mục `docs/`, nên file này được viết để đọc độc lập. Ai nhận việc chỉ cần file này, `README.md` và `AGENTS.md`. Trong `AGENTS.md` có dẫn tới `plan.md`, file đó cũng không còn trong repo.
 
@@ -112,9 +112,9 @@ Hiện nay mọi lượt chạy dừng ở FND, nên chưa biết mạng ra sao 
 
 **Phần chạy tiếp sau FND**
 
-- [ ] `simulate` nhận thêm lựa chọn điểm dừng. Mặc định vẫn dừng ở FND.
-- [ ] `Metrics` ghi thêm `partition_s`. Thời điểm một nửa số node chết đã có sẵn là `hnd_s`.
-- [ ] AODV dùng chung điều kiện dừng của lượt chạy.
+- [x] `simulate` nhận thêm lựa chọn điểm dừng. Mặc định vẫn dừng ở FND.
+- [x] `Metrics` ghi thêm `partition_s`. Thời điểm một nửa số node chết đã có sẵn là `hnd_s`.
+- [x] AODV dùng chung điều kiện dừng của lượt chạy.
 
 Những chỗ dễ sai:
 
@@ -124,7 +124,7 @@ Những chỗ dễ sai:
 
 **Phần gia hạn tuyến AODV**
 
-- [ ] Thêm tùy chọn `aodv.refresh_on_use`, mặc định tắt.
+- [x] Thêm tùy chọn `aodv.refresh_on_use`, mặc định tắt.
 
 Theo RFC 3561 mục 6.2, mỗi lần tuyến được dùng để chuyển gói tin dữ liệu, hạn của tuyến được đặt không sớm hơn thời điểm hiện tại cộng ACTIVE_ROUTE_TIMEOUT. Trong code, giá trị này là `route_timeout_s`.
 
@@ -134,9 +134,9 @@ Theo RFC 3561 mục 6.2, mỗi lần tuyến được dùng để chuyển gói 
 
 ### V4. Tinh chỉnh AODV và chạy thử một seed
 
-- [ ] Chạy 8 cấu hình trên seed 0-4 ở mạng mặc định: thời hạn tuyến 150, 300, 600 và 1.200 s, mỗi mức có và không gia hạn.
-- [ ] Chọn cấu hình theo luật bên dưới và ghi vào file mới `configs/extended.yaml`.
-- [ ] Chạy một seed (100) tới lúc dừng cho 4 giao thức, ghi lại thời gian chạy thật, HND, lúc chia cắt và tổng gói tin tới sink.
+- [x] Chạy 8 cấu hình trên seed 0-4 ở mạng mặc định: thời hạn tuyến 150, 300, 600 và 1.200 s, mỗi mức có và không gia hạn.
+- [x] Chọn cấu hình theo luật bên dưới và ghi vào file mới `configs/extended.yaml`.
+- [x] Chạy một seed (100) tới lúc dừng cho 4 giao thức, ghi lại thời gian chạy thật, HND, lúc chia cắt và tổng gói tin tới sink.
 
 Luật chọn: trong các cấu hình có PDR không thấp hơn cấu hình tốt nhất quá 1 điểm phần trăm, lấy cấu hình có FND trung bình cao nhất. Nếu hòa thì lấy PDR cao hơn, rồi thời hạn ngắn hơn. PDR đo trên cửa sổ chung của 8 cấu hình.
 
@@ -172,14 +172,14 @@ Những chỗ dễ sai:
 
 ### V6. Viết bộ chạy và chạy toàn bộ phép thử
 
-Mỗi phép thử chạy cả 4 giao thức trên seed 100-129, đo FND riêng và cửa sổ chung. AODV dùng cấu hình đã chốt ở V4.
+Mỗi phép thử chạy cả 5 giao thức trên seed 100-129, gồm 4 giao thức cũ và phần chọn node chuyển tiếp của ARPEES. Đo FND riêng và cửa sổ chung. AODV dùng cấu hình đã chốt ở V4, ARPEES dùng cấu hình chốt ở V7.
 
-- [ ] Mạng mặc định với cấu hình AODV đã chốt, dùng làm mốc để so thứ hạng.
-- [ ] Hai tổ hợp khó: 50 node với sink ở (110, 50) và 200 node với sink ở (110, 50).
-- [ ] Tầm phát 20, 35 và 50 m. Mức 25 m là mặc định.
-- [ ] Giảm `e_elec` 10 lần, còn 5e-9 J/bit.
-- [ ] Từng tùy chọn ở V5, mỗi lần chỉ bật một tùy chọn ở một mức.
-- [ ] Lập bảng cho biết thứ hạng các giao thức ở từng tiêu chí có đổi hay không trong mỗi phép thử.
+- [x] Mạng mặc định với cấu hình AODV đã chốt, dùng làm mốc để so thứ hạng.
+- [x] Hai tổ hợp khó: 50 node với sink ở (110, 50) và 200 node với sink ở (110, 50).
+- [x] Tầm phát 20, 35 và 50 m. Mức 25 m là mặc định.
+- [x] Giảm `e_elec` 10 lần, còn 5e-9 J/bit.
+- [x] Từng tùy chọn ở V5, mỗi lần chỉ bật một tùy chọn ở một mức.
+- [x] Lập bảng cho biết thứ hạng các giao thức ở từng tiêu chí có đổi hay không trong mỗi phép thử.
 
 Dùng lại cách lưu checkpoint và ghi file an toàn trong `src/sprint7_batch.py`. Checkpoint của mỗi lượt chạy nên gắn với code lõi và file của riêng giao thức đó, để nếu sau này thêm ARPEES thì không phải chạy lại 4 giao thức cũ.
 
@@ -191,7 +191,7 @@ Với tầm phát 20 m, có thể có seed không tạo được mạng liên th
 
 ## 4. Các việc chưa giao
 
-- **ARPEES.** Nhóm chưa quyết định có đưa giao thức này vào hay không, nên không ai cài trong đợt này. 6 việc trên không phụ thuộc vào quyết định đó. Nếu nhóm chọn đưa vào thì phải chốt trước Sprint 14, và ARPEES phải qua đủ các bước kiểm tra ở mục 2. Khi đó không thêm nó vào `SUPPORTED_PROTOCOLS`, vì bộ chạy Sprint 7 dùng danh sách này và cần đúng 4 giao thức.
-- **Giao thức cơ sở xét pin và GEAR cải tiến.** Hai phần này nằm ngoài phạm vi. Báo cáo giữ các hạn chế tương ứng ở chương 7: chưa so GEAR với giao thức khác cũng xét pin, GEAR không đi vòng sớm, GEAR đánh dấu đường cụt vĩnh viễn, và chi phí học được chia sẻ miễn phí.
-- **Sprint 14, chạy chốt.** Bắt đầu sau khi 6 việc trên xong và đã quyết định về ARPEES.
+- **ARPEES (V7, V8).** Chỉ lấy phần chọn node chuyển tiếp, vì mạng gửi định kỳ nên không có sự kiện để lập cụm. Công thức lấy từ ba bài: Tran Quang và Miyoshi (URAI 2007, ICCE 2008), Ngo Quynh, Tran Trung và Tran-Quang (ATC 2012). V7 cài và tinh chỉnh chu kỳ chọn lại trên seed 0-4 bằng đúng luật chọn của AODV. V8 gộp với V6 thành một lượt chạy cho cả năm giao thức. Không thêm ARPEES vào `SUPPORTED_PROTOCOLS`, vì bộ chạy Sprint 7 dùng danh sách này và cần đúng 4 giao thức.
+- **GEAR cải tiến và các giao thức xét pin khác ngoài ARPEES.** Các phần này nằm ngoài phạm vi. Báo cáo giữ các hạn chế của GEAR ở chương 7: GEAR không đi vòng sớm, GEAR đánh dấu đường cụt vĩnh viễn, và chi phí học được chia sẻ miễn phí.
+- **Sprint 14, chạy chốt.** Bắt đầu sau khi các việc V1 đến V8 xong.
 - **Sprint 15, viết báo cáo.** Bắt đầu sau khi có số từ Sprint 14.

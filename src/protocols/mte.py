@@ -13,6 +13,8 @@ from .base import Protocol
 
 
 class MTE(Protocol):
+    uses_network_map = True
+
     def __init__(self, *, packet_bits: int | None = None, radio: dict | None = None) -> None:
         self._override_bits = packet_bits
         self._override_radio = radio

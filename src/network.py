@@ -35,6 +35,7 @@ class Packet:
     path: list[int] = field(init=False)
     visited: set[int] = field(init=False)
     drop_reason: str | None = field(default=None, init=False)
+    in_transit: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         self.path = [self.source_id]
@@ -50,6 +51,12 @@ class Network:
     radius_m: float | None = None
     config: dict | None = None
     now: float = 0.0
+    stopped: bool = False
+    time_limit: float | Fraction = inf
+
+    def reachable_sensors(self) -> set[int]:
+        live = nx.subgraph_view(self.graph, filter_node=lambda i: self.nodes[i].alive)
+        return nx.node_connected_component(live, self.sink_id) - {self.sink_id}
 
     def spend_tx(
         self, sender: Node, receiver: Node, bits: int, *,
@@ -99,12 +106,25 @@ class Network:
         if receiver is None:
             return self.spend_broadcast(sender, bits, radio=radio, kind="ctrl", now=now, in_flight=True)
 
+        return self.spend_unicast(sender, receiver, bits, radio=radio, kind="ctrl", now=now)
+
+    def spend_unicast(
+        self, sender: Node, receiver: Node, bits: int, *, radio: dict, kind: EnergyKind,
+        now: float | Fraction, overhearing: bool = False,
+    ) -> list[Node]:
         died = []
-        if self.spend_tx(sender, receiver, bits, radio=radio, kind="ctrl", now=now):
+        if self.spend_tx(sender, receiver, bits, radio=radio, kind=kind, now=now):
             died.append(sender)
-        if self.spend_rx(receiver, bits, e_elec=radio["e_elec"], kind="ctrl", now=now):
-            died.append(receiver)
+        listeners = [receiver]
+        if overhearing:
+            listeners += [self.nodes[i] for i in sender.neighbors if i != receiver.id]
+        for node in listeners:
+            if self.spend_rx(node, bits, e_elec=radio["e_elec"], kind=kind, now=now):
+                died.append(node)
         return died
+
+    def spend_idle(self, joules: float, now: float | Fraction) -> list[Node]:
+        return [node for node in self.nodes.values() if self._spend(node, joules, "idle", now)]
 
     def _spend(self, node: Node, cost: float, kind: EnergyKind, now: float | Fraction) -> bool:
         if node.id == self.sink_id or not node.alive:

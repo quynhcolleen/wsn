@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from .network import Packet
 
-EnergyKind = Literal["data", "ctrl"]
+EnergyKind = Literal["data", "ctrl", "idle"]
 DROP_REASONS = ("hole", "ttl", "dead", "no_route")
 
 
@@ -27,12 +27,16 @@ class Metrics:
     deaths: int = 0
     fnd_s: float | None = None
     hnd_s: float | None = None
+    partition_s: float | None = None
     fnd_time: Fraction | None = field(default=None, init=False)
     data_tx_bits: int = 0
     control_tx_bits: int = 0
     _energy_roundoff: dict[EnergyKind, float] = field(
         default_factory=lambda: {"data": 0.0, "ctrl": 0.0}, init=False, repr=False
     )
+
+    def track_idle_energy(self) -> None:
+        self.energy_j["idle"] = self._energy_roundoff["idle"] = 0.0
 
     def record_energy(self, kind: EnergyKind, joules: float) -> None:
         """Use compensated summation so small radio charges survive long runs."""

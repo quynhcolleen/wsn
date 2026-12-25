@@ -6,7 +6,8 @@ import simpy
 
 
 RECORD_OUTCOME = simpy.events.NORMAL + 1
-START_WORK = RECORD_OUTCOME + 1
+CHECK_CONNECTIVITY = RECORD_OUTCOME + 1
+START_WORK = CHECK_CONNECTIVITY + 1
 
 
 class SimulationEnvironment(simpy.Environment):

@@ -1,6 +1,6 @@
 # Working on the WSN simulator
 
-This project compares shortest-hop, MTE, simplified AODV, and GEAR-based routing in a Python discrete-event simulator. Start with the locked decisions in section 2 of [plan.md](plan.md). Sections 4–8 define the simulator and experiments. Work in the order in section 9 and run each sprint’s “Done when” checks before marking it complete.
+This project compares shortest-hop, MTE, simplified AODV, GEAR-based routing, and ARPEES relay selection in a Python discrete-event simulator. Sprint 7 covers only the first four. Start with the locked decisions in section 2 of [plan.md](plan.md). Sections 4–8 define the simulator and experiments. Work in the order in section 9 and run each sprint’s “Done when” checks before marking it complete.
 
 ## Development workflow
 

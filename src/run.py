@@ -15,9 +15,9 @@ from tempfile import NamedTemporaryFile
 from time import perf_counter
 
 import simpy
-from numpy.random import SeedSequence
+from numpy.random import Generator, SeedSequence
 
-from .config import RADIO_FIELDS, load_config
+from .config import RADIO_FIELDS, load_config, model_settings
 from .metrics import DROP_REASONS, Metrics
 from .network import Network, Node, Packet, build
 from .protocols.aodv import AODV
@@ -25,9 +25,13 @@ from .protocols.base import ControlReceipt, DiscoveryOutcome, Protocol
 from .protocols.mte import MTE
 from .protocols.shortest_hop import ShortestHop
 from .protocols.gear_lite import GearLite
-from .timing import RECORD_OUTCOME, START_WORK, ScheduledEvent, SimulationEnvironment
+from .timing import CHECK_CONNECTIVITY, RECORD_OUTCOME, START_WORK, ScheduledEvent, SimulationEnvironment
 
 SUPPORTED_PROTOCOLS = ("shortest_hop", "mte", "aodv", "gear_lite")
+STOP_CONDITIONS = ("first_death", "disconnected")
+RETRANSMISSIONS = 3
+ACK_BITS = 88
+TOPOLOGY_BITS = 192
 
 
 def _positive_number(name: str, value: object) -> None:
@@ -49,8 +53,11 @@ def create_protocol(name: str) -> Protocol:
 
 def simulate(
     cfg: dict, net: Network, protocol: Protocol, *, until_s: float | Fraction | None = None,
+    stop_at: str = "first_death", rng: Generator | None = None,
 ) -> Metrics:
     """Advance a fresh network until the first death or an optional time limit."""
+    if stop_at not in STOP_CONDITIONS:
+        raise ValueError(f"stop_at must be one of: {', '.join(STOP_CONDITIONS)}")
     interval = cfg["send_interval_s"]
     bitrate = cfg["bitrate_bps"]
     bits = cfg["packet_bits"]
@@ -65,6 +72,8 @@ def simulate(
     if until_s is None:
         if not any(node.alive and isfinite(node.e_res) for node in sensors):
             raise ValueError("until_s is required without a live sensor with finite energy")
+        if stop_at == "disconnected" and any(node.alive and not isfinite(node.e_res) for node in sensors):
+            raise ValueError("until_s is required if a sensor never runs out of energy")
         time_limit = inf
     elif isinstance(until_s, Fraction):
         if until_s <= 0:
@@ -74,29 +83,106 @@ def simulate(
         _positive_number("until_s", until_s)
         time_limit = Fraction(str(until_s))
 
+    model = model_settings(cfg)
+    loss_rate = model["loss_rate"]
+    overhearing = model["overhearing"]
+    if rng is None and (loss_rate or model["staggered_sources"]):
+        raise ValueError("The staggered_sources and loss_rate options require rng")
+
     env = SimulationEnvironment()
     metrics = net.metrics
     round_interval = Fraction(str(interval))
     radio_bitrate = Fraction(str(bitrate))
-    data_airtime = bits / radio_bitrate
+    ack_wait = ACK_BITS / radio_bitrate if loss_rate else 0
     radio = {key: cfg["radio"][key] for key in RADIO_FIELDS}
     for node in net.nodes.values():
         node.radio = simpy.Resource(env, capacity=1)
     if net.config is None:
         net.config = cfg
     net.now = 0.0
+    net.stopped = False
+    net.time_limit = time_limit
+    offsets = None
+    if model["staggered_sources"]:
+        draws = rng.uniform(0, float(round_interval), size=len(sensors))
+        offsets = {node.id: Fraction(int(draw * 1_000_000), 1_000_000)
+                   for node, draw in zip(sorted(sensors, key=lambda node: node.id), draws)}
+    if model["idle_power_w"]:
+        metrics.track_idle_energy()
     protocol.setup(net)
 
     def at_cutoff() -> bool:
-        return metrics.fnd_s is not None or env.now >= time_limit
+        return net.stopped or env.now >= time_limit
+
+    def check_connectivity(_event: simpy.Event | None = None) -> None:
+        reachable = net.reachable_sensors()
+        if metrics.partition_s is None and any(node.alive and node.id not in reachable for node in sensors):
+            metrics.partition_s = float(env.now)
+        if not reachable:
+            net.stopped = True
+
+    def handle_deaths(dead: list[Node]) -> None:
+        if not dead:
+            return
+        if stop_at == "first_death":
+            net.stopped = True
+        else:
+            ScheduledEvent(env, CHECK_CONNECTIVITY).callbacks.append(check_connectivity)
+        for node in dead:
+            protocol.on_node_death(net, node)
+            collect_topology()
+
+    def collect_topology() -> None:
+        if model["topology_updates"] and protocol.uses_network_map:
+            for node in sensors:
+                if node.alive:
+                    env.process(send_control(node, None, TOPOLOGY_BITS, radio))
+
+    def is_received() -> bool:
+        return not loss_rate or rng.random() >= loss_rate
+
+    def unicast(sender: Node, receiver: Node, size: int, unicast_radio: dict, kind: str, completion_order: int):
+        for attempt in range(1 + RETRANSMISSIONS if loss_rate else 1):
+            yield ScheduledEvent(
+                env, simpy.events.NORMAL, delay=size / radio_bitrate + ack_wait,
+                order=env.reserve_order() if attempt else completion_order,
+            )
+            net.now = float(env.now)
+            if kind == "data":
+                metrics.data_tx_bits += size
+            else:
+                metrics.control_tx_bits += size
+            received = is_received()
+            dead = net.spend_unicast(
+                sender, receiver, size, radio=unicast_radio, kind=kind, now=env.now, overhearing=overhearing,
+            )
+            if loss_rate and received and receiver.alive:
+                metrics.control_tx_bits += ACK_BITS
+                dead += net.spend_unicast(
+                    receiver, sender, ACK_BITS, radio=unicast_radio, kind="ctrl", now=env.now, overhearing=overhearing,
+                )
+            handle_deaths(dead)
+            if received:
+                return None
+            if not sender.alive or not receiver.alive:
+                return "dead"
+            if attempt < RETRANSMISSIONS and at_cutoff():
+                return "pending"
+        return "loss"
+
+    def drop(pkt: Packet, reason: str) -> None:
+        if pkt.in_transit:
+            pkt.in_transit = False
+            metrics.on_drop(reason)
 
     def record_outcome(receiver: Node, pkt: Packet, _event: simpy.Event) -> None:
         if receiver.id == net.sink_id:
+            pkt.in_transit = False
             metrics.on_deliver(pkt, env.now)
         elif not receiver.alive:
-            metrics.on_drop("dead")
+            drop(pkt, "dead")
         elif pkt.ttl == 0:
-            metrics.on_drop("ttl")
+            drop(pkt, "ttl")
 
     def send_control(sender: Node, receiver: Node | None, size: int, control_radio: dict):
         if at_cutoff():
@@ -107,17 +193,16 @@ def simulate(
             yield ScheduledEvent(env, START_WORK)
             if at_cutoff() or not sender.alive or (receiver is not None and not receiver.alive):
                 return False
+            if receiver is not None:
+                failure = yield from unicast(sender, receiver, size, control_radio, "ctrl", completion_order)
+                return False if failure else ControlReceipt((receiver.id,))
             yield ScheduledEvent(
                 env, simpy.events.NORMAL, delay=size / radio_bitrate, order=completion_order,
             )
             net.now = float(env.now)
             metrics.control_tx_bits += size
-            received = tuple(
-                i for i in (sender.neighbors if receiver is None else [receiver.id])
-                if net.nodes[i].alive
-            )
-            for dead in net.spend_control(sender, receiver, size, radio=control_radio, now=env.now):
-                protocol.on_node_death(net, dead)
+            received = tuple(i for i in sender.neighbors if net.nodes[i].alive and is_received())
+            handle_deaths(net.spend_control(sender, None, size, radio=control_radio, now=env.now))
         return ControlReceipt(received)
 
     def send_data(node: Node, pkt: Packet, completion_order: int):
@@ -126,25 +211,19 @@ def simulate(
         if at_cutoff():
             return None
         if next_id is None or next_id in pkt.visited:
-            metrics.on_drop(pkt.drop_reason or "no_route")
+            drop(pkt, pkt.drop_reason or "no_route")
             return None
         receiver = net.nodes[next_id]
         if not receiver.alive:
-            metrics.on_drop("dead")
+            drop(pkt, "dead")
             return None
 
-        yield ScheduledEvent(env, simpy.events.NORMAL, delay=data_airtime, order=completion_order)
-
-        now = env.now
-        net.now = float(now)
-        metrics.data_tx_bits += pkt.bits
-        sender_died = net.spend_tx(node, receiver, pkt.bits, radio=radio, kind="data", now=now)
-        receiver_died = net.spend_rx(receiver, pkt.bits, e_elec=radio["e_elec"], kind="data", now=now)
-        if sender_died:
-            protocol.on_node_death(net, node)
-        if receiver_died:
-            protocol.on_node_death(net, receiver)
-        return receiver
+        failure = yield from unicast(node, receiver, pkt.bits, radio, "data", completion_order)
+        if failure is None:
+            return receiver
+        if failure != "pending":
+            drop(pkt, failure)
+        return None
 
     def forward(node: Node, pkt: Packet):
         while not at_cutoff():
@@ -157,7 +236,7 @@ def simulate(
                 if at_cutoff():
                     return
                 if not node.alive:
-                    metrics.on_drop("dead")
+                    drop(pkt, "dead")
                     return
 
                 discovery = protocol.prepare_route(node, pkt, env, send_control)
@@ -167,9 +246,7 @@ def simulate(
             if discovery is not None:
                 result = yield discovery
                 if result is DiscoveryOutcome.UNREACHABLE:
-                    metrics.on_drop("no_route")
-                    return
-                if result is DiscoveryOutcome.INTERRUPTED:
+                    drop(pkt, "no_route")
                     return
                 continue
             if receiver is None:
@@ -185,18 +262,39 @@ def simulate(
             node = receiver
 
     def start_round(
-        round_index: int, packets: list[tuple[Node, Packet]], _event: simpy.Event,
+        round_index: int | None, packets: list[tuple[Node, Packet]], _event: simpy.Event,
     ) -> None:
         if at_cutoff():
             return
         now = float(env.now)
         net.now = now
-        protocol.on_round(net, now, round_index=round_index, env=env, send_control=send_control)
+        if round_index is not None:
+            protocol.on_round(net, now, round_index=round_index, env=env, send_control=send_control)
         if at_cutoff():
             return
         for node, pkt in packets:
             if node.alive:
+                pkt.in_transit = True
                 metrics.on_generate(pkt)
+
+    def release(senders: list[Node], round_index: int | None = None) -> None:
+        packets = [(node, Packet(node.id, env.now, bits, ttl)) for node in senders if node.alive]
+        start = ScheduledEvent(env, START_WORK)
+        start.callbacks.append(partial(start_round, round_index, packets))
+        for node, pkt in packets:
+            env.process(forward(node, pkt))
+
+    def release_later(node: Node):
+        yield env.timeout(offsets[node.id])
+        if not at_cutoff():
+            release([node])
+
+    def charge_idle_rounds():
+        while not net.stopped:
+            yield env.timeout(round_interval)
+            yield ScheduledEvent(env, RECORD_OUTCOME)
+            net.now = float(env.now)
+            handle_deaths(net.spend_idle(model["idle_power_w"] * float(round_interval), env.now))
 
     def generate_rounds():
         round_index = 0
@@ -205,17 +303,24 @@ def simulate(
             if at_cutoff():
                 return
             round_index += 1
-            packets = [(node, Packet(node.id, env.now, bits, ttl)) for node in sensors if node.alive]
-            start = ScheduledEvent(env, START_WORK)
-            start.callbacks.append(partial(start_round, round_index, packets))
-            for node, pkt in packets:
-                env.process(forward(node, pkt))
+            if offsets is None:
+                release(sensors, round_index)
+                continue
+            release([], round_index)
+            for node in sensors:
+                if node.alive:
+                    env.process(release_later(node))
 
+    if stop_at == "disconnected":
+        check_connectivity()
+    collect_topology()
+    if model["idle_power_w"]:
+        env.process(charge_idle_rounds())
     env.process(generate_rounds())
     deadline = time_limit
     while (next_time := env.peek()) < inf and next_time <= deadline:
         env.step()
-        if metrics.fnd_s is not None:
+        if net.stopped:
             deadline = min(deadline, env.now)
     return metrics
 
@@ -227,6 +332,12 @@ def _result_row(cfg: dict, seed: int, net: Network) -> dict:
     spent = [cfg["e0_joule"] - energy for energy in remaining]
     # fsum is exact; the rounding of built-in sum() changed in Python 3.12.
     spent_squared = fsum(energy**2 for energy in spent)
+    model = model_settings(cfg)
+    options = {}
+    if model["loss_rate"]:
+        options["drops_loss"] = metrics.drops["loss"]
+    if model["idle_power_w"]:
+        options["e_idle_j"] = metrics.energy_j["idle"]
     config_json = json.dumps(cfg, sort_keys=True, separators=(",", ":"), allow_nan=False)
     run_id = hashlib.sha256(f"{seed}:{config_json}".encode("utf-8")).hexdigest()
     return {
@@ -251,6 +362,7 @@ def _result_row(cfg: dict, seed: int, net: Network) -> dict:
         "jain_energy": fsum(spent)**2 / (len(spent) * spent_squared) if spent_squared else None,
         "std_eres": pstdev(remaining),
         **{f"drops_{reason}": metrics.drops[reason] for reason in DROP_REASONS},
+        **options,
         "config_json": config_json,
     }
 
@@ -291,9 +403,9 @@ def main() -> None:
         cfg = load_config(args.config, protocol_override=args.protocol)
         if cfg["protocol"] not in SUPPORTED_PROTOCOLS:
             parser.error(f"Supported protocols: {', '.join(SUPPORTED_PROTOCOLS)}")
-        net, _, _ = build(cfg, SeedSequence(args.seed))
+        net, _, traffic_rng = build(cfg, SeedSequence(args.seed))
         protocol = create_protocol(cfg["protocol"])
-        simulate(cfg, net, protocol)
+        simulate(cfg, net, protocol, rng=traffic_rng)
         if isinstance(protocol, AODV):
             aodv = dict(
                 cfg.get("aodv", {}),

@@ -7,6 +7,8 @@ from .base import Protocol
 
 
 class ShortestHop(Protocol):
+    uses_network_map = True
+
     def setup(self, net: Network) -> None:
         self.network = net
         alive_graph = nx.subgraph_view(net.graph, filter_node=lambda i: net.nodes[i].alive)

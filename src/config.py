@@ -11,6 +11,11 @@ SCENARIO_FIELDS = (
 RADIO_FIELDS = ("e_elec", "eps_fs", "eps_mp")
 GEAR_FIELDS = ("alpha", "energy_threshold", "penalty", "hello_every_rounds", "hello_bits")
 
+MODEL_DEFAULTS = {
+    "staggered_sources": False, "loss_rate": 0.0, "overhearing": False,
+    "idle_power_w": 0.0, "topology_updates": False,
+}
+
 
 def _require_fields(mapping, keys, path, section=""):
     if not isinstance(mapping, dict):
@@ -33,6 +38,30 @@ def aodv_control_bits(field: str, value, *, path: str | Path | None = None) -> i
         prefix = f"{path}: " if path is not None else ""
         raise ValueError(f"{prefix}aodv.{field} must be a positive integer")
     return value
+
+
+def aodv_refresh(value, *, path: str | Path | None = None) -> bool:
+    if type(value) is not bool:
+        prefix = f"{path}: " if path is not None else ""
+        raise ValueError(f"{prefix}aodv.refresh_on_use must be true or false")
+    return value
+
+
+def model_settings(config: dict, *, path: str | Path = "configuration") -> dict:
+    settings = config.get("model", {})
+    _require_fields(settings, (), path, "model")
+    unknown = sorted(set(settings) - set(MODEL_DEFAULTS))
+    if unknown:
+        raise ValueError(f"{path}: unknown field model.{unknown[0]}")
+    for key, value in settings.items():
+        if type(MODEL_DEFAULTS[key]) is bool:
+            if type(value) is not bool:
+                raise ValueError(f"{path}: model.{key} must be true or false")
+        elif not _is_number(value) or value < 0:
+            raise ValueError(f"{path}: model.{key} must be finite and nonnegative")
+    if settings.get("loss_rate", 0) >= 1:
+        raise ValueError(f"{path}: model.loss_rate must be below 1")
+    return {**MODEL_DEFAULTS, **settings}
 
 
 def load_config(path: str | Path, *, protocol_override: str | None = None) -> dict:
@@ -58,6 +87,8 @@ def validate_config(config: dict, path: str | Path, *, protocol_override: str | 
         if not _is_number(radio[key]) or radio[key] <= 0:
             raise ValueError(f"{path}: radio.{key} must be a finite, positive number")
 
+    if "model" in config:
+        model_settings(config, path=path)
     if protocol_override is not None:
         config["protocol"] = protocol_override
     if config["protocol"] == "aodv" and "aodv" in config:
@@ -66,6 +97,8 @@ def validate_config(config: dict, path: str | Path, *, protocol_override: str | 
         for key in ("rreq_bits", "rrep_bits"):
             if key in settings:
                 aodv_control_bits(key, settings[key], path=path)
+        if "refresh_on_use" in settings:
+            aodv_refresh(settings["refresh_on_use"], path=path)
     if config["protocol"] == "gear_lite":
         _require_fields(config, ("gear_lite",), path)
         gear = config["gear_lite"]
