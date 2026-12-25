@@ -1,6 +1,6 @@
 # Kế hoạch giao việc cho Sprint 9 đến 13
 
-Lập ngày 2026-12-25. V1 đã làm xong. Các việc còn lại chưa bắt đầu.
+Lập ngày 2026-12-25. V1 và V2 đã làm xong, V2 đang chờ duyệt. Các việc còn lại chưa bắt đầu.
 
 8 sprint đầu đã xong: bộ mô phỏng chạy được và có kết quả so sánh bốn giao thức trên 30 seed. File này chia phần việc bổ sung thành 6 việc, xếp vào 4 nhóm làm nối tiếp. Mục đích là phân tích kỹ hơn các giao thức đang có và xử lý các hạn chế đang ghi trong báo cáo.
 
@@ -95,8 +95,8 @@ Dùng lại `interval` và `holm` trong `src/sprint7_analysis.py`. Hàm `paired_
 
 Việc này trả lời hai câu hỏi: phần xét pin đóng góp bao nhiêu vào FND của GEAR, và α = 0,1 có thật sự tốt hơn 0,25 hay không. Bộ mô phỏng hiện tại đã đủ để chạy.
 
-- [ ] Chạy 4 tổ hợp α ∈ {1; 0,25} và θ ∈ {0; 0,2} ở ba kịch bản `nodes50`, `nodes200` và `outside`, seed 100-129. Tổ hợp α = 1, θ = 0 là GEAR đã tắt hẳn phần xét pin.
-- [ ] Chạy α = 0,1 và α = 0,25 ở mạng mặc định, seed 200-229, rồi so theo cặp. PDR đo trên cửa sổ chung của hai mức.
+- [x] Chạy 4 tổ hợp α ∈ {1; 0,25} và θ ∈ {0; 0,2} ở ba kịch bản `nodes50`, `nodes200` và `outside`, seed 100-129. Tổ hợp α = 1, θ = 0 là GEAR đã tắt hẳn phần xét pin.
+- [x] Chạy α = 0,1 và α = 0,25 ở mạng mặc định, seed 200-229, rồi so theo cặp. PDR đo trên cửa sổ chung của hai mức.
 
 Kịch bản mặc định đã có sẵn trong `results/report/ablation.csv`. Cách chạy có thể tham khảo `_ablation_run` trong `src/report_data.py`.
 
