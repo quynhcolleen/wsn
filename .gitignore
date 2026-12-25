@@ -8,3 +8,4 @@ __pycache__/
 /docs/
 /report_fix/
 *.docx
+/results/sprint12_13/**/.checkpoints/
