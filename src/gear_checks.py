@@ -492,7 +492,14 @@ def write_report(path: Path, means, contrasts, alpha, earlier, ablation_seeds, a
         "- [Nguồn dữ liệu và mã băm](manifest.json)",
         "", "Chạy lại bằng lệnh `.venv/bin/python -m src.gear_checks`.", "",
     ]
-    path.write_text("\n".join(lines), encoding="utf-8")
+    path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+
+
+def rounded_p(table: pd.DataFrame) -> pd.DataFrame:
+    """Keep 12 significant digits: SciPy p-values differ in the last ones between platforms."""
+    columns = [name for name in ("p_raw", "wilcoxon_sensitivity_p", "wilcoxon_p", "p_holm") if name in table]
+    return table.assign(**{name: table[name].map(lambda p: p if p is None else float(f"{p:.12g}"))
+                           for name in columns})
 
 
 def publish(ablation_rows: list[dict], alpha_rows: list[dict], published: pd.DataFrame, output: Path,
@@ -509,8 +516,8 @@ def publish(ablation_rows: list[dict], alpha_rows: list[dict], published: pd.Dat
         write_results(stage / "ablation.csv", ablation_rows)
         write_results(stage / "alpha_runs.csv", alpha_rows)
         export(stage / "ablation_summary.csv", means)
-        export(stage / "ablation_contrasts.csv", contrasts)
-        export(stage / "alpha_comparison.csv", alpha)
+        export(stage / "ablation_contrasts.csv", rounded_p(contrasts))
+        export(stage / "alpha_comparison.csv", rounded_p(alpha))
         write_report(stage / "README.md", means, contrasts, alpha, earlier_alpha_gap(published),
                      ablation_seeds, alpha_seeds)
         names = sorted(path.name for path in stage.iterdir())

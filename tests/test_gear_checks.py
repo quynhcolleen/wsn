@@ -11,7 +11,7 @@ from src import gear_checks
 from src.gear_checks import (
     ALPHA_SEEDS, CONTRASTS, COST, DEFAULT_ABLATION, FULL, MTE, NEW_SCENARIOS, OFF, OUTPUT, THRESHOLD, Job,
     ablation_tables, alpha_table, check_published, check_row, earlier_alpha_gap, gear_config, join, main,
-    plan_jobs, publish, read_default_ablation, run_all, run_job, switched_verdicts, verdict, write_report,
+    plan_jobs, publish, read_default_ablation, rounded_p, run_all, run_job, switched_verdicts, verdict, write_report,
 )
 from src.network import Packet, build
 from src.protocols.gear_lite import GearLite
@@ -237,6 +237,17 @@ def test_wilcoxon_replaces_only_skewed_tests():
                               wilcoxon_p=[0.2, 0.3]))
     assert switched_verdicts(table).p_switched.to_dict() == {0: 0.2}
     assert switched_verdicts(table, every=True).p_switched.to_dict() == {0: 0.4, 1: 0.4}
+
+
+def test_stored_p_values_ignore_platform_roundoff():
+    # Linux and Windows results for the same contrasts.
+    linux = pd.DataFrame(dict(p_raw=[7.144946775412223e-17, 0.005428720759837568], wilcoxon_sensitivity_p=[None, None],
+                              p_holm=[1.4289893550824445e-15, 0.04885848683853811], mean_diff=[0.1 + 0.2, 1.0]))
+    windows = linux.assign(p_raw=[7.144946775412224e-17, 0.005428720759837567],
+                           p_holm=[1.4289893550824447e-15, 0.0488584868385381])
+    assert not linux.equals(windows)
+    pd.testing.assert_frame_equal(rounded_p(linux), rounded_p(windows), check_exact=True)
+    assert rounded_p(linux).mean_diff.equals(linux.mean_diff)
 
 
 def test_published_lifetimes_and_topology_are_enforced(published):

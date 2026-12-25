@@ -7,6 +7,7 @@ import hashlib
 import json
 from copy import deepcopy
 from fractions import Fraction
+from math import fsum
 from pathlib import Path
 from statistics import mean
 
@@ -90,7 +91,8 @@ def measure_network(
             cfg.get("aodv", {}), rreq_bits=protocol.rreq_bits,
             rrep_bits=protocol.rrep_bits, route_timeout_s=protocol.route_timeout_s,
         )
-    spent = sum(cfg["e0_joule"] - node.e_res for i, node in net.nodes.items() if i != net.sink_id)
+    # fsum is exact; the rounding of built-in sum() changed in Python 3.12.
+    spent = fsum(cfg["e0_joule"] - node.e_res for i, node in net.nodes.items() if i != net.sink_id)
     if abs(spent - metrics.total_energy_j) > 1e-9:
         raise RuntimeError(f"Energy ledger mismatch at seed {seed}: {spent} vs {metrics.total_energy_j}")
     pending = metrics.generated - metrics.delivered - sum(metrics.drops.values())
@@ -104,8 +106,8 @@ def measure_network(
         sensors = net.graph.subgraph(net.graph.nodes - {net.sink_id})
         tx = e_tx(protocol.rreq_bits, cfg["radius_m"], **cfg["radio"])
         rx = e_rx(protocol.rreq_bits, e_elec=cfg["radio"]["e_elec"])
-        flood = sum(
-            (len(component) / len(sensors)) * sum(tx + sensors.degree[i] * rx for i in component)
+        flood = fsum(
+            (len(component) / len(sensors)) * fsum(tx + sensors.degree[i] * rx for i in component)
             for component in nx.connected_components(sensors)
         )
     row = dict(

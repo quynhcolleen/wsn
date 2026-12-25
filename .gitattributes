@@ -1,0 +1,2 @@
+# Result tables are verified by checksum, so every platform must check out the same bytes.
+* text=auto eol=lf

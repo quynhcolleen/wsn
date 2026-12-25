@@ -8,7 +8,7 @@ import hashlib
 import json
 from fractions import Fraction
 from functools import partial
-from math import inf, isfinite
+from math import fsum, inf, isfinite
 from pathlib import Path
 from statistics import pstdev
 from tempfile import NamedTemporaryFile
@@ -225,7 +225,8 @@ def _result_row(cfg: dict, seed: int, net: Network) -> dict:
     interval = cfg["send_interval_s"]
     remaining = [node.e_res for node in net.nodes.values() if node.id != net.sink_id]
     spent = [cfg["e0_joule"] - energy for energy in remaining]
-    spent_squared = sum(energy**2 for energy in spent)
+    # fsum is exact; the rounding of built-in sum() changed in Python 3.12.
+    spent_squared = fsum(energy**2 for energy in spent)
     config_json = json.dumps(cfg, sort_keys=True, separators=(",", ":"), allow_nan=False)
     run_id = hashlib.sha256(f"{seed}:{config_json}".encode("utf-8")).hexdigest()
     return {
@@ -247,7 +248,7 @@ def _result_row(cfg: dict, seed: int, net: Network) -> dict:
         "fnd_round": metrics.fnd_s / interval if metrics.fnd_s is not None else None,
         "fnd_s": metrics.fnd_s,
         "hnd_round": metrics.hnd_s / interval if metrics.hnd_s is not None else None,
-        "jain_energy": sum(spent)**2 / (len(spent) * spent_squared) if spent_squared else None,
+        "jain_energy": fsum(spent)**2 / (len(spent) * spent_squared) if spent_squared else None,
         "std_eres": pstdev(remaining),
         **{f"drops_{reason}": metrics.drops[reason] for reason in DROP_REASONS},
         "config_json": config_json,
