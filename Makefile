@@ -8,7 +8,7 @@ LOG_DIR ?= logs
 WEB_DIR ?= ../mophongwsn
 WATCH = .venv/bin/python -m src.progress --log-dir "$(LOG_DIR)"
 
-.PHONY: help setup up check sprint7 report-figures reproduce replay-sprint6 replay-sprint7 reproduce-final final-figures web-data package
+.PHONY: help setup up check sprint7 report-figures reproduce replay-sprint6 replay-sprint7 reproduce-final final-figures web-data
 
 help:
 	@printf '%s\n' \
@@ -21,7 +21,6 @@ help:
 	    'make final-figures  Redraw the five-protocol figures from the published CSV files' \
 	    'make reproduce-final  Rerun every five-protocol experiment in reproduced/final (about 3.5 hours)' \
 	    'make web-data  Record the simulation traces used by the web page in WEB_DIR' \
-	    'make package SEMESTER=... REPORT=...  Collect the submission folder and zip in nop_bai/' \
 	    'make help    List available targets' \
 	    'Long runs show a progress bar and write a log file to logs/ (set LOG_DIR to change it)' \
 	    'Set PYTHON=python3.11 to select an interpreter when creating .venv.'
@@ -66,6 +65,3 @@ reproduce-final: check
 
 web-data: setup
 	$(WATCH) web_traces --output "$(WEB_DIR)/src/data"
-
-package: setup
-	.venv/bin/python -m src.package --semester "$(SEMESTER)" --report "$(REPORT)"

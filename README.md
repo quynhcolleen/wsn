@@ -105,7 +105,6 @@ Gõ `exit` để quay lại shell ban đầu.
 | `make sprint7` | Chạy tiếp thí nghiệm bốn giao thức từ checkpoint và cập nhật trực tiếp các bảng, hình trong `results/sprint7/` và `figures/sprint7/`. |
 | `make report-figures` | Tạo lại dữ liệu phụ trong `results/report/` và các hình đơn trong `figures/report/`. Mất vài phút. |
 | `make -j2 reproduce` | Kiểm thử rồi chạy lại thí nghiệm bốn giao thức vào `reproduced/`. Mất khoảng 1 giờ. |
-| `make package` | Gom bài nộp vào `nop_bai/` và nén thành zip. Cần `SEMESTER` (mã học kỳ) và `REPORT` (file PDF báo cáo). |
 | `make web-data` | Chạy lại bộ mô phỏng để ghi dữ liệu cho web vào `../mophongwsn/src/data/` (đổi thư mục web bằng `WEB_DIR`). Mất vài phút. |
 
 Để chọn phiên bản Python khi tạo môi trường ảo lần đầu, dùng `make setup PYTHON=python3.11` hoặc chạy `python3.11 -m src.bootstrap` trực tiếp. Trên Windows, dùng `py -3.11 -m src.bootstrap`.
