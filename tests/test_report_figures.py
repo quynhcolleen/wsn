@@ -81,4 +81,5 @@ def test_ablation_must_reproduce_published_lifetimes():
 
 
 def test_vietnamese_number_format():
-    assert vi(1127.31, 1) == "1.127,3" and vi(-0.67, 2) == "−0,67"
+    assert vi(1127.31, 1) == "1127,3" and vi(-0.67, 2) == "−0,67"
+    assert vi(26627) == "26\u00a0627" and vi(9999.6) == "10\u00a0000" and vi(-2600, 1) == "−2600,0"

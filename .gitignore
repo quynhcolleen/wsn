@@ -10,3 +10,5 @@ __pycache__/
 *.docx
 /results/sprint12_13/**/.checkpoints/
 /results/final/**/.checkpoints/
+/logs/
+/nop_bai/

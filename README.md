@@ -1,39 +1,58 @@
 # Định tuyến đa chặng trong mạng cảm biến không dây
 
-Đồ án cuối kỳ môn Mạng máy tính dùng mô phỏng để nghiên cứu cách chọn đường truyền từ các node cảm biến đến sink khi pin dần cạn. Đồ án so sánh bốn phương pháp định tuyến (đường đi Shortest-hop, MTE, AODV rút gọn và phương pháp dựa trên GEAR) theo tỷ lệ phân phát gói tin thành công (PDR), độ trễ, năng lượng tiêu thụ và thời gian đến khi node đầu tiên hết pin (FND).
+Bài tập lớn môn Mạng máy tính (ET4230) dùng mô phỏng để nghiên cứu cách chọn đường truyền từ các node cảm biến đến sink khi pin dần cạn. Bộ mô phỏng sự kiện rời rạc được viết bằng Python, có tính năng lượng phát, năng lượng thu và việc mất kết nối khi node hết pin.
 
-## Benchmark
+Nhóm so sánh năm giao thức trên cùng các mạng ngẫu nhiên:
 
-Kịch bản mặc định gồm 100 node trong vùng 100 × 100 m, sink ở tâm, R = 25 m, chu kỳ phát 5 s, pin ban đầu 0,5 J và GEAR dùng α = 0,25. Mỗi giao thức chạy trên cùng 30 seed (100–129). Số trong bảng là trung bình, kèm CI 95% trong ngoặc. FND đo trong lượt chạy riêng của từng giao thức. Các chỉ số còn lại đo trên cửa sổ chung, kết thúc tại FND sớm nhất của bốn giao thức trên cùng seed.
+| Giao thức | Cách chọn đường | Xét pin |
+| --- | --- | --- |
+| Shortest-hop | Ít hop tới sink nhất | Không |
+| MTE | Tổng năng lượng truyền thấp nhất | Không |
+| AODV rút gọn | Hỏi đường khi cần, dùng tuyến tới sink sớm nhất | Không |
+| GEAR | Kết hợp quãng đường còn lại và pin của node kề | Có |
+| ARPEES | Hỏi mức pin của node kề rồi chọn node chuyển tiếp | Có |
 
-| Giao thức | FND (s) | PDR (%) | Độ trễ (ms) | Năng lượng/gói tin được phân phát (mJ) | Năng lượng điều khiển (J) |
+GEAR là phiên bản do nhóm dựng dựa trên GEAR gốc. ARPEES chỉ gồm phần chọn node chuyển tiếp, không có phần phân cụm theo sự kiện.
+
+Bốn tiêu chí đánh giá:
+
+- **FND (s):** thời điểm node cảm biến đầu tiên hết pin.
+- **PDR (%):** số gói tin tới sink chia cho số gói tin đã tạo.
+- **Độ trễ (ms):** thời gian trung bình từ lúc tạo gói tin đến lúc gói tin tới sink.
+- **Năng lượng mỗi gói tin (mJ):** tổng năng lượng các node cảm biến đã dùng chia cho số gói tin tới sink.
+
+## Kết quả
+
+Mạng mặc định gồm 100 node trong vùng 100 × 100 m, sink ở tâm, tầm phát 25 m, chu kỳ gửi 5 s và pin ban đầu 0,5 J. Mỗi giao thức chạy trên cùng 30 seed, từ 100 đến 129. Số trong bảng là trung bình của 30 seed, kèm CI 95% trong ngoặc.
+
+FND đo trong lượt chạy riêng của từng giao thức. PDR, độ trễ và năng lượng mỗi gói tin đo trên cửa sổ chung, kết thúc tại FND sớm nhất của năm giao thức trên cùng seed.
+
+| Giao thức | FND (s) | PDR (%) | Độ trễ (ms) | Năng lượng mỗi gói tin (mJ) |
+| --- | ---: | ---: | ---: | ---: |
+| Shortest-hop | 351,9 (323,7 đến 380,1) | 99,25 (99,03 đến 99,46) | 98,3 (91,7 đến 104,9) | 0,720 (0,705 đến 0,735) |
+| MTE | 457,4 (421,0 đến 493,8) | 99,32 (99,10 đến 99,55) | 73,3 (68,6 đến 78,0) | 0,717 (0,702 đến 0,732) |
+| AODV rút gọn | 411,3 (371,4 đến 451,2) | 99,32 (99,09 đến 99,55) | 76,7 (71,4 đến 82,0) | 0,971 (0,940 đến 1,001) |
+| GEAR | 1127,3 (1022,3 đến 1232,4) | 99,16 (98,97 đến 99,34) | 96,9 (87,7 đến 106,0) | 0,847 (0,807 đến 0,887) |
+| ARPEES | 1083,9 (998,4 đến 1169,3) | 99,26 (99,02 đến 99,50) | 82,0 (77,3 đến 86,7) | 1,092 (1,067 đến 1,116) |
+
+Sáu kịch bản còn lại đổi số node, vị trí sink, chu kỳ gửi hoặc pin ban đầu. Mỗi ô dưới đây ghi FND trung bình, rồi tới PDR tính tới FND của chính giao thức đó.
+
+| Kịch bản | Shortest-hop | MTE | AODV rút gọn | GEAR | ARPEES |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Shortest-hop | 351,9 (323,7–380,1) | 99,21 (99,00–99,43) | 98,3 (91,7–104,9) | 0,720 (0,705–0,735) | 0 |
-| MTE | 457,4 (421,0–493,8) | **99,29** (99,07–99,51) | **73,3** (68,6–78,0) | **0,717** (0,702–0,732) | 0 |
-| AODV rút gọn | 399,3 (362,3–436,2) | 99,08 (98,86–99,31) | 77,2 (71,9–82,4) | 1,119 (1,092–1,145) | 2,626 (2,329–2,923) |
-| GEAR | **1.127,3** (1.022,3–1.232,4) | 99,13 (98,94–99,31) | 96,8 (87,6–106,0) | 0,846 (0,806–0,886) | 0,068 (0,062–0,073) |
+| Mặc định | 351,9 s, 99,34% | 457,4 s, 99,50% | 411,3 s, 99,55% | 1127,3 s, 99,81% | 1083,9 s, 96,69% |
+| 50 node | 455,7 s, 99,45% | 543,7 s, 99,54% | 565,2 s, 99,57% | 881,1 s, 99,73% | 924,9 s, 95,02% |
+| 200 node | 229,1 s, 98,86% | 344,1 s, 99,24% | 241,8 s, 99,07% | 971,4 s, 99,79% | 1010,7 s, 98,75% |
+| Sink ở (110, 50) m | 110,3 s, 97,10% | 139,3 s, 97,29% | 177,4 s, 98,59% | 235,1 s, 98,54% | 302,4 s, 81,58% |
+| Chu kỳ gửi 1 s | 70,5 s, 99,34% | 91,5 s, 99,50% | 82,3 s, 99,55% | 226,8 s, 99,81% | 216,8 s, 96,69% |
+| Chu kỳ gửi 10 s | 703,8 s, 99,34% | 914,7 s, 99,50% | 822,4 s, 99,55% | 2254,3 s, 99,81% | 2167,7 s, 96,69% |
+| Pin ban đầu 2 J | 1400,1 s, 99,86% | 1821,9 s, 99,86% | 1681,2 s, 99,85% | 4671,1 s, 99,95% | 4429,9 s, 96,18% |
 
-GEAR kéo dài FND gấp khoảng 2,5 lần MTE. So theo cặp trên cùng seed, chênh lệch FND là **+669,9 s** (CI 95% từ 579,6 đến 760,2 s) và GEAR thắng cả 30/30 seed. Đổi lại, độ trễ của GEAR cao hơn MTE 23,5 ms và năng lượng mỗi gói tin cao hơn 0,129 mJ. PDR của bốn giao thức chênh nhau dưới 0,3 điểm phần trăm.
+Hai giao thức xét pin có FND cao hơn ba giao thức còn lại ở cả bảy kịch bản, với p sau tinh chỉnh Holm dưới 0,05. Đổi lại, gói tin của GEAR tới chậm hơn và tốn nhiều năng lượng hơn so với MTE. ARPEES làm mất nhiều gói tin hơn vì có thể chọn lại node mà gói tin đã đi qua. Khi mọi node kề đều tốn pin để nghe gói tin, thứ hạng đảo lại và Shortest-hop có FND cao nhất.
 
-Ở mọi kịch bản còn lại, GEAR có FND cao hơn giao thức cơ sở tốt nhất. Đây là chênh lệch theo cặp so với giao thức cơ sở có FND trung bình cao nhất:
-
-| Kịch bản | Giao thức cơ sở | Δ FND (s) | CI 95% (s) | Thắng/hòa/thua | Δ PDR (điểm %) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Mặc định | MTE | +669,9 | 579,6 … 760,2 | 30/0/0 | −0,17 |
-| 50 node | AODV | +321,0 | 229,4 … 412,6 | 28/0/2 | +0,22 |
-| 200 node | MTE | +627,3 | 558,5 … 696,1 | 30/0/0 | −0,21 |
-| Sink ở (110, 50) m | AODV | +57,7 | 39,3 … 76,0 | 30/0/0 | −1,12 |
-| Chu kỳ phát 1 s | MTE | +135,2 | 117,5 … 152,9 | 30/0/0 | −0,17 |
-| Chu kỳ phát 10 s | MTE | +1.339,6 | 1.159,0 … 1.520,1 | 30/0/0 | −0,15 |
-| Pin ban đầu 2 J | MTE | +2.849,3 | 2.514,7 … 3.183,8 | 30/0/0 | −0,05 |
-
-Mọi đối chiếu đều có ý nghĩa thống kê sau khi tinh chỉnh Holm (p ≤ 5 × 10⁻⁷). Khảo sát độ nhạy chọn α = 0,1, có FND 1.159,0 s và PDR 99,04%. Cả 11 mức α đều đạt ngưỡng PDR.
-
-- [Bảng kết quả và mô tả dữ liệu](results/sprint7/README.md)
-- [Hiệu số FND theo cặp](results/sprint7/paired_fnd.csv) - [Lưới α](results/sprint7/alpha_selection.csv) - [Bản đồ pin](figures/sprint7/residual_energy.png)
-- Hình dùng trong báo cáo: [figures/report/](figures/report/), mỗi hình một ý.
-
-Tham số đã chốt nằm trong [configs/base.yaml](configs/base.yaml).
+- [Bảng kết quả đầy đủ và mô tả dữ liệu](results/final/README.md)
+- [Từng lượt chạy](results/final/measurements.csv) - [So sánh từng cặp](results/final/pairwise.csv) - [Phép thử độ nhạy](results/final/extended/README.md)
+- [Hình của năm giao thức](figures/final/)
+- Tham số: [configs/extended.yaml](configs/extended.yaml) cho bộ năm giao thức, [configs/base.yaml](configs/base.yaml) cho thí nghiệm bốn giao thức trước đó
 
 ## Công nghệ sử dụng
 
@@ -81,47 +100,74 @@ Gõ `exit` để quay lại shell ban đầu.
 | `make up` | Chạy bước thiết lập nếu cần, sau đó mở Bash với môi trường ảo đã kích hoạt. |
 | `make check` | Chuẩn bị môi trường, kiểm tra các package phụ thuộc bằng `pip check` và chạy toàn bộ kiểm thử bằng `pytest`. |
 | `make help` hoặc `make` | Hiển thị danh sách lệnh và mô tả ngắn cho từng lệnh. |
-| `make sprint7` | Chạy tiếp thí nghiệm chính 30 seed từ checkpoint và cập nhật trực tiếp các bảng, hình trong `results/sprint7/` và `figures/sprint7/`. |
+| `make final-figures` | Vẽ lại hình của năm giao thức vào `figures/final/` từ các CSV có sẵn. Mất dưới một phút. |
+| `make reproduce-final` | Kiểm thử rồi chạy lại mọi thí nghiệm của năm giao thức vào `reproduced/final/`. Mất khoảng 3,5 giờ. |
+| `make sprint7` | Chạy tiếp thí nghiệm bốn giao thức từ checkpoint và cập nhật trực tiếp các bảng, hình trong `results/sprint7/` và `figures/sprint7/`. |
 | `make report-figures` | Tạo lại dữ liệu phụ trong `results/report/` và các hình đơn trong `figures/report/`. Mất vài phút. |
-| `make -j2 reproduce` | Kiểm thử rồi tái lập toàn bộ thực nghiệm vào `reproduced/`. |
+| `make -j2 reproduce` | Kiểm thử rồi chạy lại thí nghiệm bốn giao thức vào `reproduced/`. Mất khoảng 1 giờ. |
+| `make package` | Gom bài nộp vào `nop_bai/` và nén thành zip. Cần `SEMESTER` (mã học kỳ) và `REPORT` (file PDF báo cáo). |
+| `make web-data` | Chạy lại bộ mô phỏng để ghi dữ liệu cho web vào `../mophongwsn/src/data/` (đổi thư mục web bằng `WEB_DIR`). Mất vài phút. |
 
 Để chọn phiên bản Python khi tạo môi trường ảo lần đầu, dùng `make setup PYTHON=python3.11` hoặc chạy `python3.11 -m src.bootstrap` trực tiếp. Trên Windows, dùng `py -3.11 -m src.bootstrap`.
 
 ## Tái lập thực nghiệm
 
-Từ thư mục gốc trên Linux, macOS hoặc WSL, chạy:
+Kết quả trong báo cáo đã có sẵn ở `results/final/`, nên có thể vẽ lại hình mà không phải chạy lại mô phỏng:
+
+```sh
+make final-figures
+```
+
+Để chạy lại toàn bộ thí nghiệm của năm giao thức từ đầu:
+
+```sh
+make reproduce-final
+```
+
+Lệnh này ghi vào `reproduced/final/` và không đụng tới kết quả đã công bố. Thời gian khoảng 3,5 giờ được ước tính từ lần chạy trên máy 12 luồng với 8 tiến trình. Đổi số tiến trình bằng `FINAL_WORKERS=4`.
+
+Thí nghiệm trước đó gồm bốn giao thức, chưa có ARPEES và dùng cấu hình AODV chưa tinh chỉnh, nên số liệu AODV khác bảng ở trên. Chạy lại phần này bằng:
 
 ```sh
 make -j2 reproduce
 ```
 
-Lệnh này chuẩn bị môi trường, chạy `pip check` và toàn bộ kiểm thử, rồi chạy song song hai nhóm thí nghiệm: các lượt tinh chỉnh tham số trên seed 0–4 và thí nghiệm chính trên seed 100–129. Tổng cộng có **2.750 lượt đo**, ghi vào `reproduced/` (đổi bằng `REPRO_DIR`). Thí nghiệm chính mặc định dùng bốn tiến trình, chỉnh bằng `SPRINT7_WORKERS=10`. Nếu bị gián đoạn, chạy lại cùng lệnh và cùng thư mục; các lượt đã xong có checkpoint kèm checksum và được kiểm tra trước khi dùng lại.
-
-Có thể chạy riêng từng bước của thí nghiệm chính:
+Để chạy thử nhanh trên một seed:
 
 ```sh
-.venv/bin/python -m src.sprint7 plan
-.venv/bin/python -m src.sprint7 run --workers 4
-.venv/bin/python -m src.sprint7 analyze --output-dir reproduced/sprint7
-```
-
-`plan` in ma trận thí nghiệm, `run` chỉ chạy mô phỏng, `analyze` dựng lại bảng thống kê và hình từ CSV. Để chạy thử nhanh trên một seed mà không đụng vào bộ kết quả đã công bố:
-
-```sh
-.venv/bin/python -m src.sprint7 all --seeds 100 --scenarios default outside --output-dir reproduced/pilot
+.venv/bin/python -m src.progress sprint7 all --seeds 100 --scenarios nodes50 --output-dir reproduced/pilot
 ```
 
 Một seed chưa đủ để ước lượng khoảng tin cậy nên các ô tương ứng để trống.
+
+### Theo dõi tiến độ
+
+Các lệnh chạy dài hiện progress bar gồm số việc đã xong, thời gian đã chạy và thời gian còn lại ước tính. Lúc đầu, hoặc khi dùng lại checkpoint, phần ước tính có thể lệch nhiều.
+
+```text
+  final 1/4 main comparison  ━━━━━━━━━━━━━━━━━━━─────────────   60%  126/210  0:41:10  left ~0:27:30
+```
+
+Mỗi lần chạy tạo một file trong `logs/`, ghi lệnh đã dùng, phiên bản Python, thời điểm xong từng việc và lỗi nếu có. Đổi thư mục bằng `LOG_DIR`. Để xem log từ cửa sổ khác:
+
+```sh
+tail -f logs/*.log
+```
+
+Khi dùng `make -j2`, tiến độ được in thành từng dòng để hai thí nghiệm không ghi đè lên nhau.
+
+Nếu bị ngắt giữa chừng, chạy lại cùng lệnh. Các lượt đã xong được lưu thành checkpoint và được kiểm tra checksum trước khi dùng lại. Riêng phần tinh chỉnh GEAR (`sprint6`) và `report_data` không có checkpoint nên phải chạy lại từ đầu.
+
+## Web mô phỏng
+
+Web nằm ở thư mục `../mophongwsn` và phát lại các lượt chạy do bộ mô phỏng Python ghi sẵn. Dữ liệu đã có sẵn trong `src/data/` của web, nên không phải chạy lại bộ mô phỏng. `make run` tự cài thư viện ở lần đầu rồi mở web trong trình duyệt, còn `make build` dựng thành một file `dist/index.html` mở được khi không có mạng. Máy cần có Node.js 20 trở lên.
+
+```sh
+cd ../mophongwsn && make run
+```
 
 ## Khắc phục lỗi thiết lập
 
 - **Thiếu `venv` hoặc `ensurepip`.** Trên Ubuntu hoặc Debian, cài `python3-venv` hoặc package tương ứng với phiên bản Python đang dùng.
 - **Môi trường ảo bị lỗi hoặc cần đổi phiên bản Python.** Đổi tên `.venv`, rồi chạy lại lệnh thiết lập bằng phiên bản Python mong muốn.
 - **Cài thư viện thất bại.** Kiểm tra lỗi đầu tiên do pip báo và kết nối đến kho package. Nếu cài ngoại tuyến, đặt `PIP_NO_INDEX=1` và trỏ `PIP_FIND_LINKS` đến thư mục chứa các tệp wheel trước khi chạy lại.
-
-## Tài liệu
-
-- [Đặc tả mô phỏng và kế hoạch thực hiện](docs/plan.md)
-- [Dàn ý báo cáo](docs/REPORT_OUTLINE.md)
-- [Kịch bản bảo vệ](docs/DEFENSE.md)
-- [Hướng dẫn đóng góp](AGENTS.md)

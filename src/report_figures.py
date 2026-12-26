@@ -39,7 +39,9 @@ WIDTH = 6.3
 
 def vi(value: float, digits: int = 0) -> str:
     """Format a number with Vietnamese separators."""
-    return f"{value:,.{digits}f}".translate(str.maketrans({",": ".", ".": ","})).replace("-", "−")
+    whole, _, rest = f"{value:,.{digits}f}".replace("-", "−").partition(".")
+    gap = "\u00a0" if sum(c.isdigit() for c in whole) > 4 else ""
+    return whole.replace(",", gap) + ("," + rest if rest else "")
 
 
 def comma_axis(axis) -> None:
